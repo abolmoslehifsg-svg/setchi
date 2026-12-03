@@ -56,6 +56,14 @@ export function BlockEditor({ blocks, onChange }: Props) {
       case "html":
         block = { id: newId("b"), type: "html", html: "<p></p>" };
         break;
+      case "gallery":
+        block = {
+          id: newId("b"),
+          type: "gallery",
+          images: [{ src: "", alt: "" }],
+          columns: 3,
+        };
+        break;
       default:
         return;
     }
@@ -253,6 +261,71 @@ export function BlockEditor({ blocks, onChange }: Props) {
                 />
               )}
 
+              {b.type === "gallery" && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span>ستون‌ها:</span>
+                    <select
+                      className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1"
+                      value={b.columns || 3}
+                      onChange={(e) =>
+                        update(b.id, { columns: Number(e.target.value) as 2 | 3 | 4 })
+                      }
+                    >
+                      <option value={2}>۲</option>
+                      <option value={3}>۳</option>
+                      <option value={4}>۴</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() =>
+                        update(b.id, {
+                          images: [...(b.images || []), { src: "", alt: "" }],
+                        })
+                      }
+                    >
+                      + تصویر
+                    </button>
+                  </div>
+                  {(b.images || []).map((im, idx) => (
+                    <div key={idx} className="flex flex-wrap gap-2">
+                      <input
+                        dir="ltr"
+                        placeholder="URL تصویر"
+                        className="min-w-[12rem] flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                        value={im.src}
+                        onChange={(e) => {
+                          const images = [...(b.images || [])];
+                          images[idx] = { ...images[idx], src: e.target.value };
+                          update(b.id, { images });
+                        }}
+                      />
+                      <input
+                        placeholder="alt"
+                        className="w-28 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                        value={im.alt || ""}
+                        onChange={(e) => {
+                          const images = [...(b.images || [])];
+                          images[idx] = { ...images[idx], alt: e.target.value };
+                          update(b.id, { images });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="text-xs text-red-600"
+                        onClick={() => {
+                          const images = (b.images || []).filter((_, i) => i !== idx);
+                          update(b.id, { images });
+                        }}
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {b.type === "divider" && (
                 <p className="text-center text-xs text-[var(--secondary)]">— جداکننده —</p>
               )}
@@ -270,6 +343,7 @@ export function BlockEditor({ blocks, onChange }: Props) {
                 ["quote", "نقل‌قول"],
                 ["divider", "خط"],
                 ["html", "HTML"],
+                ["gallery", "گالری"],
               ] as const
             ).map(([t, label]) => (
               <button

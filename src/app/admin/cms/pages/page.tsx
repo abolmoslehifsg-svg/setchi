@@ -27,6 +27,8 @@ export default function CmsPagesAdmin() {
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [q, setQ] = useState("");
+  const [sortKey, setSortKey] = useState<"title" | "status" | "date">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [msg, setMsg] = useState("");
   const [featPicker, setFeatPicker] = useState(false);
 
@@ -42,18 +44,27 @@ export default function CmsPagesAdmin() {
         ? list.filter((p) => p.status !== "trash")
         : list.filter((p) => p.status === filter);
     const s = q.trim().toLowerCase();
-    const filtered = s
+    let rows = s
       ? base.filter(
           (p) =>
             p.title.toLowerCase().includes(s) ||
             p.slug.toLowerCase().includes(s) ||
             (p.excerpt || "").toLowerCase().includes(s)
         )
-      : base;
-    return [...filtered].sort(
-      (a, b) => (a.menuOrder ?? 0) - (b.menuOrder ?? 0) || b.updatedAt - a.updatedAt
-    );
-  }, [list, filter, q]);
+      : [...base];
+    const dir = sortDir === "asc" ? 1 : -1;
+    rows.sort((a, b) => {
+      if (sortKey === "title") return a.title.localeCompare(b.title, "fa") * dir;
+      if (sortKey === "status") return a.status.localeCompare(b.status) * dir;
+      if (sortKey === "date") {
+        const d = (a.updatedAt - b.updatedAt) * dir;
+        if (d !== 0) return d;
+        return (a.menuOrder ?? 0) - (b.menuOrder ?? 0);
+      }
+      return 0;
+    });
+    return rows;
+  }, [list, filter, q, sortKey, sortDir]);
 
   const save = () => {
     if (!editing) return;
@@ -88,6 +99,16 @@ export default function CmsPagesAdmin() {
     }
     return d > 0 ? "— ".repeat(Math.min(d, 4)) : "";
   };
+
+  const toggleSort = (key: "title" | "status" | "date") => {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir(key === "title" ? "asc" : "desc");
+    }
+  };
+  const sortMark = (key: "title" | "status" | "date") =>
+    sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : "";
 
   if (editing) {
     return (
@@ -366,9 +387,21 @@ export default function CmsPagesAdmin() {
                   }
                 />
               </th>
-              <th className="p-2">عنوان</th>
-              <th className="p-2">وضعیت</th>
-              <th className="p-2">تاریخ</th>
+              <th className="p-2">
+                <button type="button" className="font-semibold" onClick={() => toggleSort("title")}>
+                  عنوان{sortMark("title")}
+                </button>
+              </th>
+              <th className="p-2">
+                <button type="button" className="font-semibold" onClick={() => toggleSort("status")}>
+                  وضعیت{sortMark("status")}
+                </button>
+              </th>
+              <th className="p-2">
+                <button type="button" className="font-semibold" onClick={() => toggleSort("date")}>
+                  تاریخ{sortMark("date")}
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody>

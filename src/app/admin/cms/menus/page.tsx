@@ -17,8 +17,8 @@ export default function CmsMenusAdmin() {
   const active = menus.find((m) => m.id === activeId) || menus[0];
 
   const saveActive = (menu: CmsMenu) => {
-    const next = upsertMenu(menu);
-    setMenus(next);
+    upsertMenu(menu);
+    setMenus(loadMenus());
   };
 
   const updateItem = (itemId: string, patch: Partial<CmsMenuItem>) => {
@@ -36,6 +36,7 @@ export default function CmsMenusAdmin() {
       label: "آیتم جدید",
       href: "/",
       order: active.items.length,
+      type: "custom",
     };
     saveActive({ ...active, items: [...active.items, item] });
   };
@@ -48,9 +49,7 @@ export default function CmsMenusAdmin() {
   return (
     <div className="max-w-2xl" dir="rtl">
       <h1 className="mb-2 text-2xl font-bold">فهرست‌ها (منو)</h1>
-      <p className="mb-6 text-sm text-[var(--secondary)]">
-        مدیریت لینک‌های هدر/فوتر
-      </p>
+      <p className="mb-6 text-sm text-[var(--secondary)]">مدیریت لینک‌های هدر/فوتر</p>
 
       <div className="mb-4 flex flex-wrap gap-2">
         {menus.map((m) => (

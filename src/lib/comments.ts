@@ -64,7 +64,11 @@ export function listComments(
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
-export function getCommentScore(c: StyleComment): { likes: number; dislikes: number; score: number } {
+export function getCommentScore(c: StyleComment): {
+  likes: number;
+  dislikes: number;
+  score: number;
+} {
   let likes = 0;
   let dislikes = 0;
   for (const v of Object.values(c.votes || {})) {
@@ -126,7 +130,6 @@ export function setCommentVote(
   if (vote === 0) {
     delete votes[username];
   } else if (votes[username] === vote) {
-    // toggle off
     delete votes[username];
   } else {
     votes[username] = vote;
@@ -147,10 +150,7 @@ export function deleteComment(
   if (target.authorUsername !== username) {
     return { ok: false, error: "فقط نویسنده می‌تواند حذف کند" };
   }
-  // remove comment + its direct replies
-  const next = list.filter(
-    (c) => c.id !== commentId && c.parentId !== commentId
-  );
+  const next = list.filter((c) => c.id !== commentId && c.parentId !== commentId);
   writeAll(next);
   return { ok: true };
 }
@@ -169,4 +169,27 @@ export function formatCommentTime(ts: number): string {
   } catch {
     return "";
   }
+}
+
+/** همه دیدگاه‌ها برای پنل ادمین */
+export function listAllComments(): StyleComment[] {
+  return readAll().sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** حذف توسط ادمین (بدون محدودیت نویسنده) */
+export function adminDeleteComment(commentId: string): { ok: boolean; error?: string } {
+  const list = readAll();
+  const target = list.find((c) => c.id === commentId);
+  if (!target) return { ok: false, error: "نظر پیدا نشد" };
+  const next = list.filter((c) => c.id !== commentId && c.parentId !== commentId);
+  writeAll(next);
+  return { ok: true };
+}
+
+export function adminDeleteComments(ids: string[]): number {
+  let n = 0;
+  for (const id of ids) {
+    if (adminDeleteComment(id).ok) n++;
+  }
+  return n;
 }

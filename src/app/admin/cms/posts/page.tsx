@@ -28,6 +28,7 @@ export default function CmsPostsAdmin() {
   const [editing, setEditing] = useState<CmsPost | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<string[]>([]);
+  const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
   const [featPicker, setFeatPicker] = useState(false);
 
@@ -41,9 +42,20 @@ export default function CmsPostsAdmin() {
 
   const counts = useMemo(() => countByStatus(list), [list]);
   const visible = useMemo(() => {
-    if (filter === "all") return list.filter((p) => p.status !== "trash");
-    return list.filter((p) => p.status === filter);
-  }, [list, filter]);
+    const base =
+      filter === "all"
+        ? list.filter((p) => p.status !== "trash")
+        : list.filter((p) => p.status === filter);
+    const s = q.trim().toLowerCase();
+    if (!s) return base;
+    return base.filter(
+      (p) =>
+        p.title.toLowerCase().includes(s) ||
+        p.slug.toLowerCase().includes(s) ||
+        (p.excerpt || "").toLowerCase().includes(s) ||
+        (p.tags || []).some((tag) => tag.toLowerCase().includes(s))
+    );
+  }, [list, filter, q]);
   const cats = terms.filter((t) => t.taxonomy === "category");
 
   const save = () => {
@@ -317,7 +329,7 @@ export default function CmsPostsAdmin() {
         </button>
       </div>
       {msg && <p className="mb-2 text-sm text-green-700">{msg}</p>}
-      <div className="mb-4 flex flex-wrap gap-3 text-sm">
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -328,6 +340,12 @@ export default function CmsPostsAdmin() {
             {t.label} ({t.n})
           </button>
         ))}
+        <input
+          className="mr-auto min-w-[10rem] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm max-w-xs"
+          placeholder="جستجو عنوان / نامک / برچسب…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       </div>
       {selected.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-[var(--muted)] px-3 py-2 text-sm">

@@ -121,6 +121,14 @@ export function trashPage(id: string) {
   return next;
 }
 
+export function restorePage(id: string, status: "draft" | "publish" = "draft") {
+  const next = loadPages().map((p) =>
+    p.id === id ? { ...p, status, updatedAt: Date.now() } : p
+  );
+  savePages(next);
+  return next;
+}
+
 export function loadPosts(): CmsPost[] {
   return read<CmsPost[]>(POSTS_KEY, []).map((p) => ({
     ...normalizePage(p),
@@ -164,6 +172,34 @@ export function trashPost(id: string) {
   );
   savePosts(next);
   return next;
+}
+
+export function restorePost(id: string, status: "draft" | "publish" = "draft") {
+  const next = loadPosts().map((p) =>
+    p.id === id ? { ...p, status, updatedAt: Date.now() } : p
+  );
+  savePosts(next);
+  return next;
+}
+
+/** افزودن لینک برگه/نوشته به منوی هدر یا فوتر */
+export function addPageToMenu(
+  location: "header" | "footer",
+  item: { label: string; href: string }
+) {
+  const menus = loadMenus();
+  const menu = menus.find((m) => m.location === location);
+  if (!menu) return null;
+  const exists = menu.items.some((i) => i.href === item.href);
+  if (exists) return menu;
+  const newItem = {
+    id: newId("mi"),
+    label: item.label,
+    href: item.href,
+    order: menu.items.length,
+    type: "page" as const,
+  };
+  return upsertMenu({ ...menu, items: [...menu.items, newItem] });
 }
 
 export function loadTerms(): CmsTerm[] {

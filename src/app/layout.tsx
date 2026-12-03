@@ -4,6 +4,7 @@ import "@/styles/font-vazirmatn.css";
 import "@/styles/font-vazirmatn-offline.css";
 import "@/styles/font-fraunces.css";
 import { Header } from "@/components/Header";
+import { AdminBar } from "@/components/cms/AdminBar";
 import { Footer } from "@/components/Footer";
 import { SeasonalTheme } from "@/components/SeasonalTheme";
 import { VisitTracker } from "@/components/VisitTracker";
@@ -32,6 +33,7 @@ export default function RootLayout({
               <SeasonalTheme />
               <SiteThemeApplier />
               <VisitTracker />
+              <AdminBar />
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />

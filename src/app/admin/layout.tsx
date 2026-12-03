@@ -12,11 +12,16 @@ import {
 
 const MENU = [
   { href: "/admin/", label: "داشبورد", icon: "⌂" },
+  { href: "/admin/cms/", label: "CMS محتوا", icon: "▣" },
+  { href: "/admin/cms/pages/", label: "برگه‌ها", icon: "📄" },
+  { href: "/admin/cms/posts/", label: "نوشته‌ها", icon: "✎" },
+  { href: "/admin/cms/media/", label: "رسانه", icon: "🖼" },
+  { href: "/admin/cms/menus/", label: "فهرست‌ها", icon: "☰" },
   { href: "/admin/products/", label: "محصولات و انبار", icon: "▤" },
-  { href: "/admin/categories/", label: "دسته‌بندی‌ها", icon: "☰" },
+  { href: "/admin/categories/", label: "دسته‌بندی‌ها", icon: "▦" },
   { href: "/admin/outfits/", label: "استایل‌ها", icon: "✦" },
   { href: "/admin/pricing/", label: "تخفیف و قیمت", icon: "%" },
-  { href: "/admin/content/", label: "محتوای سایت", icon: "✎" },
+  { href: "/admin/content/", label: "محتوای خانه", icon: "⌂+" },
   { href: "/admin/fonts/", label: "فونت‌ها", icon: "Aa" },
   { href: "/admin/team/", label: "تیم / دسترسی", icon: "♟" },
   { href: "/admin/updates/", label: "نسخه و به‌روزرسانی", icon: "↻" },

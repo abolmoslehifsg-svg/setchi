@@ -13,6 +13,11 @@ import {
   upsertPost,
 } from "@/lib/cms/storage";
 import { emptyPost } from "@/lib/cms/types";
+import {
+  formatCommentTime,
+  listAllComments,
+  type StyleComment,
+} from "@/lib/comments";
 
 export default function CmsDashboard() {
   const [stats, setStats] = useState({
@@ -24,10 +29,13 @@ export default function CmsDashboard() {
     draftP: 0,
     publishPo: 0,
     draftPo: 0,
+    trash: 0,
+    comments: 0,
   });
   const [title, setTitle] = useState("");
   const [quickMsg, setQuickMsg] = useState("");
   const [siteTitle, setSiteTitle] = useState("");
+  const [recentComments, setRecentComments] = useState<StyleComment[]>([]);
 
   const refresh = () => {
     ensureSamplePage();
@@ -35,6 +43,7 @@ export default function CmsDashboard() {
     const posts = loadPosts().filter((p) => p.status !== "trash");
     const pc = countByStatus(loadPages());
     const poc = countByStatus(loadPosts());
+    const allComments = listAllComments();
     setStats({
       pages: pages.length,
       posts: posts.length,
@@ -44,8 +53,11 @@ export default function CmsDashboard() {
       draftP: pc.draft,
       publishPo: poc.publish,
       draftPo: poc.draft,
+      trash: pc.trash + poc.trash,
+      comments: allComments.length,
     });
     setSiteTitle(loadSettings().siteTitle);
+    setRecentComments(allComments.slice(0, 5));
   };
 
   useEffect(() => {
@@ -74,11 +86,27 @@ export default function CmsDashboard() {
 
       <section className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
         <h2 className="font-semibold mb-4">در یک نگاه</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-          <Glance href="/admin/cms/pages/" label="برگه" n={stats.pages} sub={`${stats.publishP} منتشر · ${stats.draftP} پیش‌نویس`} />
-          <Glance href="/admin/cms/posts/" label="نوشته" n={stats.posts} sub={`${stats.publishPo} منتشر · ${stats.draftPo} پیش‌نویس`} />
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-sm">
+          <Glance
+            href="/admin/cms/pages/"
+            label="برگه"
+            n={stats.pages}
+            sub={`${stats.publishP} منتشر · ${stats.draftP} پیش‌نویس`}
+          />
+          <Glance
+            href="/admin/cms/posts/"
+            label="نوشته"
+            n={stats.posts}
+            sub={`${stats.publishPo} منتشر · ${stats.draftPo} پیش‌نویس`}
+          />
           <Glance href="/admin/cms/media/" label="رسانه" n={stats.media} sub="فایل در کتابخانه" />
-          <Glance href="/admin/cms/categories/" label="دسته" n={stats.cats} sub="طبقه‌بندی نوشته" />
+          <Glance
+            href="/admin/cms/comments/"
+            label="دیدگاه"
+            n={stats.comments}
+            sub="همه نظرات کاربران"
+          />
+          <Glance href="/admin/cms/pages/" label="زباله‌دان" n={stats.trash} sub="برگه + نوشته" />
         </div>
       </section>
 
@@ -99,22 +127,66 @@ export default function CmsDashboard() {
         </section>
 
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold">آخرین دیدگاه‌ها</h2>
+            <Link href="/admin/cms/comments/" className="text-xs text-link">
+              همه
+            </Link>
+          </div>
+          {recentComments.length === 0 ? (
+            <p className="text-sm text-[var(--secondary)]">هنوز نظری ثبت نشده.</p>
+          ) : (
+            <ul className="space-y-3">
+              {recentComments.map((c) => (
+                <li key={c.id} className="border-b border-[var(--border)] pb-2 last:border-0 text-sm">
+                  <p className="line-clamp-2 leading-6">{c.body}</p>
+                  <p className="mt-1 text-[10px] text-[var(--secondary)]">
+                    @{c.authorUsername} · {formatCommentTime(c.createdAt)} ·{" "}
+                    {c.targetType === "outfit" ? "استایل" : "محصول"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 lg:col-span-2">
           <h2 className="font-semibold mb-3">میانبرها</h2>
-          <ul className="space-y-2 text-sm">
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
             <li>
-              <Link className="text-link" href="/admin/cms/pages/">برگه‌ها</Link>
-              {" · "}
-              <Link className="text-link" href="/admin/cms/posts/">نوشته‌ها</Link>
+              <Link className="text-link" href="/admin/cms/pages/">
+                برگه‌ها
+              </Link>
             </li>
             <li>
-              <Link className="text-link" href="/admin/cms/media/">رسانه</Link>
-              {" · "}
-              <Link className="text-link" href="/admin/cms/menus/">فهرست‌ها</Link>
+              <Link className="text-link" href="/admin/cms/posts/">
+                نوشته‌ها
+              </Link>
             </li>
             <li>
-              <Link className="text-link" href="/admin/cms/settings/">تنظیمات</Link>
-              {" · "}
-              <Link className="text-link" href="/admin/cms/tools/">خروجی / ورودی</Link>
+              <Link className="text-link" href="/admin/cms/media/">
+                رسانه
+              </Link>
+            </li>
+            <li>
+              <Link className="text-link" href="/admin/cms/menus/">
+                فهرست‌ها
+              </Link>
+            </li>
+            <li>
+              <Link className="text-link" href="/admin/cms/comments/">
+                دیدگاه‌ها
+              </Link>
+            </li>
+            <li>
+              <Link className="text-link" href="/admin/cms/settings/">
+                تنظیمات
+              </Link>
+            </li>
+            <li>
+              <Link className="text-link" href="/admin/cms/tools/">
+                خروجی / ورودی
+              </Link>
             </li>
           </ul>
         </section>

@@ -105,6 +105,22 @@ export function BlockRenderer({ blocks }: { blocks: CmsBlock[] }) {
               </div>
             );
           }
+          case "video":
+            return (
+              <figure key={b.id} className="overflow-hidden rounded-2xl border border-[var(--border)]">
+                <video
+                  src={b.src}
+                  poster={b.poster || undefined}
+                  controls
+                  className="w-full max-h-[480px] bg-black"
+                />
+                {b.caption && (
+                  <figcaption className="px-4 py-2 text-sm text-[var(--secondary)]">
+                    {b.caption}
+                  </figcaption>
+                )}
+              </figure>
+            );
           default:
             return null;
         }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { formatPrice } from "@/data/products";
 import { loadCatalog } from "@/lib/admin-catalog";
 import {
@@ -83,7 +84,7 @@ export default function AdminDashboard() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-right">
+      <section className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-right">
         <h2 className="font-bold mb-4">پرفروش‌ها</h2>
         {top.length === 0 ? (
           <p className="text-sm text-[var(--secondary)]">داده‌ای نیست.</p>
@@ -104,9 +105,33 @@ export default function AdminDashboard() {
         )}
       </section>
 
+      <section className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-right">
+        <h2 className="font-bold mb-3">دسترسی سریع</h2>
+        <div className="flex flex-wrap gap-2">
+          {[
+            ["/admin/products/", "محصولات"],
+            ["/admin/outfits/", "استایل‌ها"],
+            ["/admin/content/", "صفحهٔ خانه"],
+            ["/admin/cms/pages/", "برگه‌های CMS"],
+            ["/admin/cms/tools/", "پشتیبان CMS"],
+            ["/wardrobe/", "کمد (سایت)"],
+            ["/style-assistant/", "دستیار (سایت)"],
+          ].map(([href, label]) => (
+            <Link
+              key={href}
+              href={href}
+              className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs hover:bg-[var(--muted)]"
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+      </section>
+
       <p className="mt-6 text-[11px] text-[var(--secondary)] leading-relaxed text-right">
         آمار بازدید و فروش روی همین مرورگر (localStorage) ذخیره می‌شود. برای آمار
-        واقعی چنددستگاهی بعداً سرویس آنالیتیکس یا دیتابیس لازم است.
+        واقعی چنددستگاهی بعداً سرویس آنالیتیکس یا دیتابیس لازم است. CMS محتوا را
+        محلی نگه می‌دارد تا زمان اتصال به سرور.
       </p>
     </div>
   );

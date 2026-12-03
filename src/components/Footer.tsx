@@ -9,19 +9,67 @@ import {
   SITE_CONTENT_UPDATED_EVENT,
   type SiteContent,
 } from "@/lib/site-content";
+import { CMS_UPDATED, getMenuByLocation } from "@/lib/cms/storage";
+
+type NavItem = { href: string; label: string };
+
+const FALLBACK_EXPLORE: NavItem[] = [
+  { href: "/outfits/", label: "استایل‌ها" },
+  { href: "/style-assistant/", label: "دستیار استایل" },
+  { href: "/wardrobe/", label: "کمد من" },
+  { href: "/products/", label: "محصولات" },
+];
 
 export function Footer() {
   const pathname = usePathname();
   const [c, setC] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
+  const [footerNav, setFooterNav] = useState<NavItem[]>([]);
+  const [exploreNav, setExploreNav] = useState<NavItem[]>(FALLBACK_EXPLORE);
 
   useEffect(() => {
-    const sync = () => setC(loadSiteContent());
+    const sync = () => {
+      setC(loadSiteContent());
+      try {
+        const footer = getMenuByLocation("footer");
+        if (footer?.items?.length) {
+          setFooterNav(
+            footer.items
+              .slice()
+              .sort((a, b) => a.order - b.order)
+              .map((it) => ({ href: it.href, label: it.label }))
+          );
+        }
+        const header = getMenuByLocation("header");
+        if (header?.items?.length) {
+          setExploreNav(
+            header.items
+              .slice()
+              .sort((a, b) => a.order - b.order)
+              .filter((it) => it.href !== "/" && it.href !== "/#")
+              .map((it) => ({ href: it.href, label: it.label }))
+          );
+        }
+      } catch {
+        /* keep fallbacks */
+      }
+    };
     sync();
     window.addEventListener(SITE_CONTENT_UPDATED_EVENT, sync);
-    return () => window.removeEventListener(SITE_CONTENT_UPDATED_EVENT, sync);
+    window.addEventListener(CMS_UPDATED, sync);
+    return () => {
+      window.removeEventListener(SITE_CONTENT_UPDATED_EVENT, sync);
+      window.removeEventListener(CMS_UPDATED, sync);
+    };
   }, []);
 
   if (pathname?.includes("/admin")) return null;
+
+  const siteLinks = footerNav.length
+    ? footerNav
+    : [
+        { href: "/about/", label: "درباره" },
+        { href: "/contact/", label: "تماس" },
+      ];
 
   return (
     <footer className="site-footer mt-auto bg-[var(--primary)] text-[var(--primary-foreground)]">
@@ -35,72 +83,59 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">کاوش</h4>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">
+              کاوش
+            </h4>
             <ul className="space-y-3 text-sm">
-              <li>
-                <Link href="/outfits/" className="text-white/80 hover:text-white">
-                  استایل‌ها
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-assistant/" className="text-white/80 hover:text-white">
-                  دستیار استایل
-                </Link>
-              </li>
-              <li>
-                <Link href="/wardrobe/" className="text-white/80 hover:text-white">
-                  کمد من
-                </Link>
-              </li>
-              <li>
-                <Link href="/products/" className="text-white/80 hover:text-white">
-                  محصولات
-                </Link>
-              </li>
+              {exploreNav.map((item) => (
+                <li key={item.href + item.label}>
+                  <Link href={item.href} className="text-white/80 hover:text-white">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">درباره</h4>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">
+              سایت
+            </h4>
             <ul className="space-y-3 text-sm">
-              <li>
-                <Link href="/about/" className="text-white/80 hover:text-white">
-                  درباره {c.brandNameFa}
-                </Link>
-              </li>
-              <li>
-                <Link href="/contact/" className="text-white/80 hover:text-white">
-                  تماس با ما
-                </Link>
-              </li>
-              <li>
-                <Link href="/collaborate/" className="text-white/80 hover:text-white">
-                  همکاری
-                </Link>
-              </li>
+              {siteLinks.map((item) => (
+                <li key={item.href + item.label}>
+                  <Link href={item.href} className="text-white/80 hover:text-white">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">شبکه‌ها</h4>
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">
+              ارتباط
+            </h4>
             <ul className="space-y-3 text-sm">
-              <li>
-                <a
-                  href={c.telegramUrl || "https://t.me/tenmanogod"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-white/80 hover:text-white"
-                >
-                  {c.telegramLabel}
-                </a>
-              </li>
+              {c.telegramUrl && (
+                <li>
+                  <a
+                    href={c.telegramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-white/80 hover:text-white"
+                  >
+                    {c.telegramLabel || "تلگرام"}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row justify-between gap-3 text-xs text-white/40">
+        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row justify-between gap-4 text-xs text-white/40">
           <p>
-            © {new Date().getFullYear()} {c.brandName} · {c.brandNameFa}
+            © {new Date().getFullYear()} {c.brandNameFa || c.brandName}
           </p>
           <p>{c.footerTagline}</p>
         </div>

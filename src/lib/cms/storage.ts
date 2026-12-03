@@ -107,6 +107,10 @@ export function upsertPage(page: CmsPage, opts?: { revision?: boolean }): CmsPag
   return list;
 }
 
+export function removePage(id: string) {
+  savePages(loadPages().filter((p) => p.id !== id));
+}
+
 export function trashPage(id: string) {
   const list = loadPages();
   const i = list.findIndex((x) => x.id === id);
@@ -115,25 +119,12 @@ export function trashPage(id: string) {
   savePages(list);
 }
 
-export function restorePage(id: string, status: CmsPage["status"] = "draft") {
+export function restorePage(id: string, status: "draft" | "publish" = "draft") {
   const list = loadPages();
   const i = list.findIndex((x) => x.id === id);
   if (i < 0) return;
   list[i] = { ...list[i], status, updatedAt: Date.now() };
   savePages(list);
-}
-
-export function removePage(id: string) {
-  savePages(loadPages().filter((p) => p.id !== id));
-}
-
-export function bulkRestorePages(ids: string[], status: CmsPage["status"] = "draft") {
-  const set = new Set(ids);
-  savePages(
-    loadPages().map((p) =>
-      set.has(p.id) && p.status === "trash" ? { ...p, status, updatedAt: Date.now() } : p
-    )
-  );
 }
 
 export function loadPosts(): CmsPost[] {
@@ -150,15 +141,18 @@ export function savePosts(list: CmsPost[]) {
   write(POSTS_KEY, list);
 }
 
+export function getPostBySlug(slug: string) {
+  return loadPosts().find((p) => p.slug === slug && p.status === "publish");
+}
+
 export function upsertPost(post: CmsPost, opts?: { revision?: boolean }): CmsPost[] {
   const list = loadPosts();
   const i = list.findIndex((x) => x.id === post.id);
   const next = {
-    ...post,
-    menuOrder: post.menuOrder ?? 0,
-    template: post.template || "default",
+    ...(normalizePage(post) as CmsPost),
     tags: post.tags || [],
     categoryIds: post.categoryIds || [],
+    sticky: !!post.sticky,
     commentStatus: post.commentStatus || "open",
     updatedAt: Date.now(),
   };
@@ -169,6 +163,10 @@ export function upsertPost(post: CmsPost, opts?: { revision?: boolean }): CmsPos
   return list;
 }
 
+export function removePost(id: string) {
+  savePosts(loadPosts().filter((p) => p.id !== id));
+}
+
 export function trashPost(id: string) {
   const list = loadPosts();
   const i = list.findIndex((x) => x.id === id);
@@ -177,49 +175,12 @@ export function trashPost(id: string) {
   savePosts(list);
 }
 
-export function restorePost(id: string, status: CmsPost["status"] = "draft") {
+export function restorePost(id: string, status: "draft" | "publish" = "draft") {
   const list = loadPosts();
   const i = list.findIndex((x) => x.id === id);
   if (i < 0) return;
   list[i] = { ...list[i], status, updatedAt: Date.now() };
   savePosts(list);
-}
-
-export function removePost(id: string) {
-  savePosts(loadPosts().filter((p) => p.id !== id));
-}
-
-export function bulkRestorePosts(ids: string[], status: CmsPost["status"] = "draft") {
-  const set = new Set(ids);
-  savePosts(
-    loadPosts().map((p) =>
-      set.has(p.id) && p.status === "trash" ? { ...p, status, updatedAt: Date.now() } : p
-    )
-  );
-}
-
-export function countByStatus(list: { status: string }[]) {
-  const counts = { all: list.length, publish: 0, draft: 0, private: 0, trash: 0 };
-  for (const item of list) {
-    if (item.status in counts) (counts as Record<string, number>)[item.status]++;
-  }
-  return counts;
-}
-
-export function publicPageHref(slug: string) {
-  return `/page-view/?slug=${encodeURIComponent(slug)}`;
-}
-
-export function loadMenus(): CmsMenu[] {
-  return read<CmsMenu[]>(MENUS_KEY, []);
-}
-
-export function saveMenus(list: CmsMenu[]) {
-  write(MENUS_KEY, list);
-}
-
-export function getMenuByLocation(location: CmsMenu["location"]) {
-  return loadMenus().find((m) => m.location === location);
 }
 
 export function addPageToMenu(
@@ -247,15 +208,7 @@ export function addPageToMenu(
       type: "custom",
     },
   ];
-  saveMenus(menus);
-}
-
-export function loadMedia(): CmsMedia[] {
-  return read<CmsMedia[]>(MEDIA_KEY, []);
-}
-
-export function saveMedia(list: CmsMedia[]) {
-  write(MEDIA_KEY, list);
+  saveMenus(menus.map((m) => (m.id === menu!.id ? menu! : m)));
 }
 
 export function loadTerms(): CmsTerm[] {
@@ -266,20 +219,67 @@ export function saveTerms(list: CmsTerm[]) {
   write(TERMS_KEY, list);
 }
 
-export function loadRevisions(parentId?: string): CmsRevision[] {
-  const all = read<CmsRevision[]>(REVISIONS_KEY, []);
-  if (!parentId) return all;
-  return all.filter((r) => r.parentId === parentId);
+export function upsertTerm(term: CmsTerm) {
+  const list = loadTerms();
+  const i = list.findIndex((t) => t.id === term.id);
+  if (i >= 0) list[i] = term;
+  else list.push(term);
+  saveTerms(list);
 }
 
-export function applyRevision(revisionId: string) {
+export function removeTerm(id: string) {
+  saveTerms(loadTerms().filter((t) => t.id !== id));
+}
+
+export function loadMedia(): CmsMedia[] {
+  return read<CmsMedia[]>(MEDIA_KEY, []);
+}
+
+export function saveMedia(list: CmsMedia[]) {
+  write(MEDIA_KEY, list);
+}
+
+export function addMedia(item: CmsMedia) {
+  saveMedia([item, ...loadMedia()]);
+}
+
+export function removeMedia(id: string) {
+  saveMedia(loadMedia().filter((m) => m.id !== id));
+}
+
+export function loadMenus(): CmsMenu[] {
+  return read<CmsMenu[]>(MENUS_KEY, []);
+}
+
+export function saveMenus(list: CmsMenu[]) {
+  write(MENUS_KEY, list);
+}
+
+export function upsertMenu(menu: CmsMenu) {
+  const list = loadMenus();
+  const i = list.findIndex((m) => m.id === menu.id);
+  if (i >= 0) list[i] = menu;
+  else list.push(menu);
+  saveMenus(list);
+}
+
+export function getMenuByLocation(loc: CmsMenu["location"]) {
+  return loadMenus().find((m) => m.location === loc);
+}
+
+export function loadRevisions(parentId?: string): CmsRevision[] {
+  const all = read<CmsRevision[]>(REVISIONS_KEY, []);
+  return parentId ? all.filter((r) => r.parentId === parentId) : all;
+}
+
+export function applyRevision(revisionId: string): { ok: boolean; error?: string } {
   const all = read<CmsRevision[]>(REVISIONS_KEY, []);
   const rev = all.find((r) => r.id === revisionId);
-  if (!rev) return null;
+  if (!rev) return { ok: false, error: "not found" };
   if (rev.parentType === "page") {
     const pages = loadPages();
     const i = pages.findIndex((p) => p.id === rev.parentId);
-    if (i < 0) return null;
+    if (i < 0) return { ok: false, error: "page missing" };
     pages[i] = {
       ...pages[i],
       title: rev.title,
@@ -287,11 +287,11 @@ export function applyRevision(revisionId: string) {
       updatedAt: Date.now(),
     };
     savePages(pages);
-    return pages[i];
+    return { ok: true };
   }
   const posts = loadPosts();
   const i = posts.findIndex((p) => p.id === rev.parentId);
-  if (i < 0) return null;
+  if (i < 0) return { ok: false, error: "post missing" };
   posts[i] = {
     ...posts[i],
     title: rev.title,
@@ -299,13 +299,25 @@ export function applyRevision(revisionId: string) {
     updatedAt: Date.now(),
   };
   savePosts(posts);
-  return posts[i];
+  return { ok: true };
 }
 
-export function restoreRevision(entityType: "page" | "post", id: string, revisionId: string) {
-  void entityType;
-  void id;
-  return applyRevision(revisionId);
+export function bulkRestorePages(ids: string[], status: "draft" | "publish" = "draft") {
+  const set = new Set(ids);
+  savePages(
+    loadPages().map((p) =>
+      set.has(p.id) && p.status === "trash" ? { ...p, status, updatedAt: Date.now() } : p
+    )
+  );
+}
+
+export function bulkRestorePosts(ids: string[], status: "draft" | "publish" = "draft") {
+  const set = new Set(ids);
+  savePosts(
+    loadPosts().map((p) =>
+      set.has(p.id) && p.status === "trash" ? { ...p, status, updatedAt: Date.now() } : p
+    )
+  );
 }
 
 export function exportBundle(): CmsExportBundle {
@@ -321,7 +333,7 @@ export function exportBundle(): CmsExportBundle {
   };
 }
 
-export function importBundle(bundle: CmsExportBundle, mode: "merge" | "replace" = "merge") {
+export function importBundle(bundle: CmsExportBundle, mode: "replace" | "merge" = "replace") {
   if (mode === "replace") {
     savePages(bundle.pages || []);
     savePosts(bundle.posts || []);
@@ -344,19 +356,25 @@ export function importBundle(bundle: CmsExportBundle, mode: "merge" | "replace" 
   if (bundle.settings) saveSettings({ ...loadSettings(), ...bundle.settings });
 }
 
-export function createEmptyPage() {
-  return emptyPage();
+export function ensureSamplePage() {
+  const pages = loadPages();
+  if (pages.some((p) => p.slug === "sample")) return;
+  const sample = emptyPage({
+    title: "برگه نمونه",
+    slug: "sample",
+    status: "draft",
+  });
+  upsertPage(sample, { revision: false });
 }
 
-export function ensureSlugUnique(slug: string, excludeId?: string) {
-  const s = slugify(slug);
-  const taken = new Set(
-    [...loadPages(), ...loadPosts()]
-      .filter((p) => p.id !== excludeId)
-      .map((p) => p.slug)
-  );
-  if (!taken.has(s)) return s;
-  let i = 2;
-  while (taken.has(`${s}-${i}`)) i++;
-  return `${s}-${i}`;
+export function publicPageHref(slug: string) {
+  return `/page-view/?slug=${encodeURIComponent(slug)}`;
+}
+
+export function countByStatus<T extends { status: string }>(list: T[]) {
+  const counts = { all: list.length, publish: 0, draft: 0, private: 0, trash: 0 };
+  for (const item of list) {
+    if (item.status in counts) (counts as Record<string, number>)[item.status]++;
+  }
+  return counts;
 }

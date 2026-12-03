@@ -6,6 +6,7 @@ import { BlockEditor } from "@/components/cms/BlockEditor";
 import { MediaPicker } from "@/components/cms/MediaPicker";
 import {
   addPageToMenu,
+  bulkRestorePosts,
   countByStatus,
   loadPosts,
   loadTerms,
@@ -15,6 +16,7 @@ import {
   trashPost,
   upsertPost,
 } from "@/lib/cms/storage";
+import { RevisionsPanel } from "@/components/cms/RevisionsPanel";
 import { emptyPost, slugify, type CmsPost, type CmsStatus, type CmsTerm } from "@/lib/cms/types";
 
 type Filter = "all" | CmsStatus;
@@ -258,6 +260,14 @@ export default function CmsPostsAdmin() {
           onClose={() => setFeatPicker(false)}
           onSelect={(src) => setEditing({ ...editing, featuredImage: src })}
         />
+        <RevisionsPanel
+          parentId={editing.id}
+          onRestored={() => {
+            refresh();
+            const fresh = loadPosts().find((x) => x.id === editing.id);
+            if (fresh) setEditing({ ...fresh, blocks: [...fresh.blocks] });
+          }}
+        />
       </div>
     );
   }
@@ -298,11 +308,26 @@ export default function CmsPostsAdmin() {
         ))}
       </div>
       {selected.length > 0 && (
-        <div className="mb-3 flex items-center gap-3 rounded-lg bg-[var(--muted)] px-3 py-2 text-sm">
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-[var(--muted)] px-3 py-2 text-sm">
           <span>{selected.length} انتخاب‌شده</span>
-          <button type="button" className="text-red-600" onClick={bulkTrash}>
-            زباله‌دان
-          </button>
+          {filter === "trash" ? (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                if (!confirm(`بازیابی ${selected.length} مورد؟`)) return;
+                bulkRestorePosts(selected, "draft");
+                setSelected([]);
+                refresh();
+              }}
+            >
+              بازیابی گروهی
+            </button>
+          ) : (
+            <button type="button" className="text-red-600" onClick={bulkTrash}>
+              زباله‌دان
+            </button>
+          )}
         </div>
       )}
       <div className="overflow-x-auto rounded-xl border border-[var(--border)]">

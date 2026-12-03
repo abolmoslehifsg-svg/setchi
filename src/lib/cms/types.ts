@@ -8,7 +8,8 @@ export type CmsBlock =
   | { id: string; type: "divider" }
   | { id: string; type: "list"; ordered?: boolean; items: string[] }
   | { id: string; type: "html"; html: string }
-  | { id: string; type: "gallery"; images: { src: string; alt?: string }[]; columns?: 2 | 3 | 4 };
+  | { id: string; type: "gallery"; images: { src: string; alt?: string }[]; columns?: 2 | 3 | 4 }
+  | { id: string; type: "video"; src: string; poster?: string; caption?: string };
 
 export type CmsStatus = "draft" | "publish" | "private" | "trash";
 

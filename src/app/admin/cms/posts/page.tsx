@@ -5,11 +5,13 @@ import Link from "next/link";
 import { BlockEditor } from "@/components/cms/BlockEditor";
 import { MediaPicker } from "@/components/cms/MediaPicker";
 import {
+  addPageToMenu,
   countByStatus,
   loadPosts,
   loadTerms,
   publicPageHref,
   removePost,
+  restorePost,
   trashPost,
   upsertPost,
 } from "@/lib/cms/storage";
@@ -96,7 +98,40 @@ export default function CmsPostsAdmin() {
             />
             سنجاق‌شده
           </label>
+          {editing.status === "publish" && (
+            <>
+              <button
+                type="button"
+                className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-xs"
+                onClick={() => {
+                  addPageToMenu("header", {
+                    label: editing.title,
+                    href: publicPageHref(editing.slug),
+                  });
+                  setMsg("به منوی هدر اضافه شد");
+                  setTimeout(() => setMsg(""), 2000);
+                }}
+              >
+                + منوی هدر
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-xs"
+                onClick={() => {
+                  addPageToMenu("footer", {
+                    label: editing.title,
+                    href: publicPageHref(editing.slug),
+                  });
+                  setMsg("به منوی فوتر اضافه شد");
+                  setTimeout(() => setMsg(""), 2000);
+                }}
+              >
+                + منوی فوتر
+              </button>
+            </>
+          )}
         </div>
+        {msg && <p className="mb-2 text-sm text-green-700">{msg}</p>}
 
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -218,7 +253,6 @@ export default function CmsPostsAdmin() {
           blocks={editing.blocks}
           onChange={(blocks) => setEditing({ ...editing, blocks })}
         />
-
         <MediaPicker
           open={featPicker}
           onClose={() => setFeatPicker(false)}
@@ -250,9 +284,7 @@ export default function CmsPostsAdmin() {
           افزودن نوشته
         </button>
       </div>
-
       {msg && <p className="mb-2 text-sm text-green-700">{msg}</p>}
-
       <div className="mb-4 flex flex-wrap gap-3 text-sm">
         {tabs.map((t) => (
           <button
@@ -265,7 +297,6 @@ export default function CmsPostsAdmin() {
           </button>
         ))}
       </div>
-
       {selected.length > 0 && (
         <div className="mb-3 flex items-center gap-3 rounded-lg bg-[var(--muted)] px-3 py-2 text-sm">
           <span>{selected.length} انتخاب‌شده</span>
@@ -274,7 +305,6 @@ export default function CmsPostsAdmin() {
           </button>
         </div>
       )}
-
       <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
         <table className="w-full text-sm">
           <thead className="bg-[var(--muted)] text-right">
@@ -344,18 +374,30 @@ export default function CmsPostsAdmin() {
                           زباله
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          className="text-red-600"
-                          onClick={() => {
-                            if (confirm("حذف دائم؟")) {
-                              removePost(p.id);
+                        <>
+                          <button
+                            type="button"
+                            className="text-link"
+                            onClick={() => {
+                              restorePost(p.id, "draft");
                               refresh();
-                            }
-                          }}
-                        >
-                          حذف دائم
-                        </button>
+                            }}
+                          >
+                            بازیابی
+                          </button>
+                          <button
+                            type="button"
+                            className="text-red-600"
+                            onClick={() => {
+                              if (confirm("حذف دائم؟")) {
+                                removePost(p.id);
+                                refresh();
+                              }
+                            }}
+                          >
+                            حذف دائم
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

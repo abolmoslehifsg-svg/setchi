@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import type { CmsBlock } from "@/lib/cms/types";
 import { newId } from "@/lib/cms/types";
+import { MediaPicker } from "@/components/cms/MediaPicker";
 
 type Props = {
   blocks: CmsBlock[];
@@ -9,10 +11,10 @@ type Props = {
 };
 
 export function BlockEditor({ blocks, onChange }: Props) {
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+
   const update = (id: string, patch: Partial<CmsBlock>) => {
-    onChange(
-      blocks.map((b) => (b.id === id ? ({ ...b, ...patch } as CmsBlock) : b))
-    );
+    onChange(blocks.map((b) => (b.id === id ? ({ ...b, ...patch } as CmsBlock) : b)));
   };
 
   const remove = (id: string) => onChange(blocks.filter((b) => b.id !== id));
@@ -46,6 +48,9 @@ export function BlockEditor({ blocks, onChange }: Props) {
       case "divider":
         block = { id: newId("b"), type: "divider" };
         break;
+      case "list":
+        block = { id: newId("b"), type: "list", ordered: false, items: [""] };
+        break;
       case "html":
         block = { id: newId("b"), type: "html", html: "<p></p>" };
         break;
@@ -58,21 +63,12 @@ export function BlockEditor({ blocks, onChange }: Props) {
   return (
     <div className="space-y-4" dir="rtl">
       {blocks.map((b, i) => (
-        <div
-          key={b.id}
-          className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3"
-        >
+        <div key={b.id} className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--secondary)]">
             <span className="rounded-full bg-[var(--muted)] px-2 py-0.5 font-mono">{b.type}</span>
-            <button type="button" className="hover:underline" onClick={() => move(i, -1)}>
-              بالا
-            </button>
-            <button type="button" className="hover:underline" onClick={() => move(i, 1)}>
-              پایین
-            </button>
-            <button type="button" className="text-red-600 hover:underline" onClick={() => remove(b.id)}>
-              حذف
-            </button>
+            <button type="button" className="hover:underline" onClick={() => move(i, -1)}>بالا</button>
+            <button type="button" className="hover:underline" onClick={() => move(i, 1)}>پایین</button>
+            <button type="button" className="text-red-600 hover:underline" onClick={() => remove(b.id)}>حذف</button>
           </div>
 
           {b.type === "heading" && (
@@ -80,9 +76,7 @@ export function BlockEditor({ blocks, onChange }: Props) {
               <select
                 className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 text-sm"
                 value={b.level}
-                onChange={(e) =>
-                  update(b.id, { level: Number(e.target.value) as 1 | 2 | 3 })
-                }
+                onChange={(e) => update(b.id, { level: Number(e.target.value) as 1 | 2 | 3 })}
               >
                 <option value={1}>H1</option>
                 <option value={2}>H2</option>
@@ -107,15 +101,22 @@ export function BlockEditor({ blocks, onChange }: Props) {
 
           {b.type === "image" && (
             <div className="space-y-2">
+              <button
+                type="button"
+                className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs hover:bg-[var(--muted)]"
+                onClick={() => setPickerFor(b.id)}
+              >
+                انتخاب از رسانه
+              </button>
               <input
-                placeholder="آدرس تصویر یا data-URL"
+                placeholder="آدرس تصویر"
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
                 dir="ltr"
                 value={b.src}
                 onChange={(e) => update(b.id, { src: e.target.value })}
               />
               <input
-                placeholder="متن جایگزین (alt)"
+                placeholder="alt"
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
                 value={b.alt}
                 onChange={(e) => update(b.id, { alt: e.target.value })}
@@ -154,11 +155,43 @@ export function BlockEditor({ blocks, onChange }: Props) {
                 onChange={(e) => update(b.id, { text: e.target.value })}
               />
               <input
-                placeholder="منبع (اختیاری)"
+                placeholder="منبع"
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
                 value={b.cite || ""}
                 onChange={(e) => update(b.id, { cite: e.target.value })}
               />
+            </div>
+          )}
+
+          {b.type === "list" && (
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={!!b.ordered}
+                  onChange={(e) => update(b.id, { ordered: e.target.checked })}
+                />
+                شماره‌دار
+              </label>
+              {(b.items || []).map((item, idx) => (
+                <input
+                  key={idx}
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                  value={item}
+                  onChange={(e) => {
+                    const items = [...(b.items || [])];
+                    items[idx] = e.target.value;
+                    update(b.id, { items });
+                  }}
+                />
+              ))}
+              <button
+                type="button"
+                className="text-xs text-link"
+                onClick={() => update(b.id, { items: [...(b.items || []), ""] })}
+              >
+                + آیتم
+              </button>
             </div>
           )}
 
@@ -184,6 +217,7 @@ export function BlockEditor({ blocks, onChange }: Props) {
             ["paragraph", "پاراگراف"],
             ["heading", "عنوان"],
             ["image", "تصویر"],
+            ["list", "فهرست"],
             ["button", "دکمه"],
             ["quote", "نقل‌قول"],
             ["divider", "خط"],
@@ -200,6 +234,14 @@ export function BlockEditor({ blocks, onChange }: Props) {
           </button>
         ))}
       </div>
+
+      <MediaPicker
+        open={!!pickerFor}
+        onClose={() => setPickerFor(null)}
+        onSelect={(src) => {
+          if (pickerFor) update(pickerFor, { src });
+        }}
+      />
     </div>
   );
 }

@@ -319,6 +319,47 @@ export function loadRevisions(parentId?: string): CmsRevision[] {
   return all.filter((r) => r.parentId === parentId).sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** بازگردانی بلوک‌ها و عنوان از یک revision روی سند فعلی */
+export function applyRevision(revisionId: string): { ok: boolean; error?: string } {
+  const all = read<CmsRevision[]>(REVISIONS_KEY, []);
+  const rev = all.find((r) => r.id === revisionId);
+  if (!rev) return { ok: false, error: "revision پیدا نشد" };
+  if (rev.parentType === "page") {
+    const page = loadPages().find((p) => p.id === rev.parentId);
+    if (!page) return { ok: false, error: "برگه پیدا نشد" };
+    upsertPage(
+      {
+        ...page,
+        title: rev.title,
+        blocks: JSON.parse(JSON.stringify(rev.blocks)),
+        updatedAt: Date.now(),
+      },
+      { revision: true }
+    );
+    return { ok: true };
+  }
+  const post = loadPosts().find((p) => p.id === rev.parentId);
+  if (!post) return { ok: false, error: "نوشته پیدا نشد" };
+  upsertPost(
+    {
+      ...post,
+      title: rev.title,
+      blocks: JSON.parse(JSON.stringify(rev.blocks)),
+      updatedAt: Date.now(),
+    },
+    { revision: true }
+  );
+  return { ok: true };
+}
+
+export function bulkRestorePages(ids: string[], status: "draft" | "publish" = "draft") {
+  for (const id of ids) restorePage(id, status);
+}
+
+export function bulkRestorePosts(ids: string[], status: "draft" | "publish" = "draft") {
+  for (const id of ids) restorePost(id, status);
+}
+
 export function exportBundle(): CmsExportBundle {
   return {
     version: 1,

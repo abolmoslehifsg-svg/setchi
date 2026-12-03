@@ -10,25 +10,47 @@ import {
   type AdminSession,
 } from "@/lib/admin-auth";
 
-const MENU = [
-  { href: "/admin/", label: "داشبورد", icon: "⌂" },
-  { href: "/admin/cms/", label: "پیشخوان CMS", icon: "▣" },
-  { href: "/admin/cms/pages/", label: "برگه‌ها", icon: "📄" },
-  { href: "/admin/cms/posts/", label: "نوشته‌ها", icon: "✎" },
-  { href: "/admin/cms/media/", label: "رسانه", icon: "🖼" },
-  { href: "/admin/cms/menus/", label: "فهرست‌ها", icon: "☰" },
-  { href: "/admin/cms/categories/", label: "دسته‌ها", icon: "🏷" },
-  { href: "/admin/cms/comments/", label: "دیدگاه‌ها", icon: "💬" },
-  { href: "/admin/cms/settings/", label: "تنظیمات CMS", icon: "⚙" },
-  { href: "/admin/cms/tools/", label: "ابزارها", icon: "⇪" },
-  { href: "/admin/products/", label: "محصولات و انبار", icon: "▤" },
-  { href: "/admin/categories/", label: "دسته محصولات", icon: "▦" },
-  { href: "/admin/outfits/", label: "استایل‌ها", icon: "✦" },
-  { href: "/admin/pricing/", label: "تخفیف و قیمت", icon: "%" },
-  { href: "/admin/content/", label: "محتوای خانه", icon: "⌂+" },
-  { href: "/admin/fonts/", label: "فونت‌ها", icon: "Aa" },
-  { href: "/admin/team/", label: "تیم / دسترسی", icon: "♟" },
-  { href: "/admin/updates/", label: "نسخه", icon: "↻" },
+type MenuItem = { href: string; label: string; icon: string };
+type MenuGroup = { id: string; title: string; items: MenuItem[] };
+
+/** هسته فروشگاه اول؛ CMS یک گروه جمع‌وجور */
+const GROUPS: MenuGroup[] = [
+  {
+    id: "core",
+    title: "فروشگاه",
+    items: [
+      { href: "/admin/", label: "داشبورد", icon: "⌂" },
+      { href: "/admin/products/", label: "محصولات", icon: "▤" },
+      { href: "/admin/categories/", label: "دسته‌ها", icon: "▦" },
+      { href: "/admin/outfits/", label: "استایل‌ها", icon: "✦" },
+      { href: "/admin/pricing/", label: "قیمت و تخفیف", icon: "%" },
+      { href: "/admin/content/", label: "صفحهٔ خانه", icon: "⌂+" },
+    ],
+  },
+  {
+    id: "cms",
+    title: "محتوا (CMS)",
+    items: [
+      { href: "/admin/cms/", label: "پیشخوان", icon: "▣" },
+      { href: "/admin/cms/pages/", label: "برگه‌ها", icon: "📄" },
+      { href: "/admin/cms/posts/", label: "نوشته‌ها", icon: "✎" },
+      { href: "/admin/cms/media/", label: "رسانه", icon: "🖼" },
+      { href: "/admin/cms/menus/", label: "منوها", icon: "☰" },
+      { href: "/admin/cms/tools/", label: "پشتیبان‌گیری", icon: "⇪" },
+    ],
+  },
+  {
+    id: "system",
+    title: "سیستم",
+    items: [
+      { href: "/admin/fonts/", label: "فونت", icon: "Aa" },
+      { href: "/admin/team/", label: "تیم", icon: "♟" },
+      { href: "/admin/updates/", label: "نسخه", icon: "↻" },
+      { href: "/admin/cms/settings/", label: "تنظیمات CMS", icon: "⚙" },
+      { href: "/admin/cms/comments/", label: "دیدگاه‌ها", icon: "💬" },
+      { href: "/admin/cms/categories/", label: "دستهٔ نوشته", icon: "🏷" },
+    ],
+  },
 ];
 
 export default function AdminLayout({
@@ -42,6 +64,9 @@ export default function AdminLayout({
   const [authed, setAuthed] = useState(false);
   const [session, setSession] = useState<AdminSession | null>(null);
   const [open, setOpen] = useState(true);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
+    system: true,
+  });
 
   const isLoginPage =
     !!pathname &&
@@ -68,7 +93,6 @@ export default function AdminLayout({
   }
 
   if (isLoginPage) return <>{children}</>;
-
   if (!authed) return null;
 
   const isActive = (href: string) => {
@@ -84,7 +108,7 @@ export default function AdminLayout({
   };
 
   return (
-    <div className="min-h-screen flex bg-[var(--background)] text-[var(--foreground)]" dir="rtl">
+    <div className="min-h-screen flex bg-[var(--background)]" dir="rtl">
       <aside
         className={`shrink-0 border-l border-[var(--border)] bg-[var(--card)] transition-all ${
           open ? "w-56" : "w-14"
@@ -111,23 +135,45 @@ export default function AdminLayout({
               {open ? "«" : "»"}
             </button>
           </div>
-          <nav className="flex-1 overflow-y-auto py-3">
-            {MENU.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`mx-2 mb-1 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm ${
-                  isActive(item.href)
-                    ? "bg-[var(--foreground)] text-[var(--background)]"
-                    : "hover:bg-[var(--muted)]"
-                }`}
-                title={item.label}
-              >
-                <span className="w-5 text-center">{item.icon}</span>
-                {open && <span>{item.label}</span>}
-              </Link>
-            ))}
+
+          <nav className="flex-1 overflow-y-auto py-2">
+            {GROUPS.map((group) => {
+              const isCollapsed = open && collapsed[group.id];
+              return (
+                <div key={group.id} className="mb-2">
+                  {open && (
+                    <button
+                      type="button"
+                      className="mx-2 mb-1 flex w-[calc(100%-1rem)] items-center justify-between rounded-lg px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--secondary)] hover:bg-[var(--muted)]"
+                      onClick={() =>
+                        setCollapsed((c) => ({ ...c, [group.id]: !c[group.id] }))
+                      }
+                    >
+                      <span>{group.title}</span>
+                      <span>{isCollapsed ? "+" : "−"}</span>
+                    </button>
+                  )}
+                  {!isCollapsed &&
+                    group.items.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`mx-2 mb-0.5 flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${
+                          isActive(item.href)
+                            ? "bg-[var(--foreground)] text-[var(--background)]"
+                            : "hover:bg-[var(--muted)]"
+                        }`}
+                        title={item.label}
+                      >
+                        <span className="w-5 text-center">{item.icon}</span>
+                        {open && <span>{item.label}</span>}
+                      </Link>
+                    ))}
+                </div>
+              );
+            })}
           </nav>
+
           <div className="border-t border-[var(--border)] p-3 space-y-2">
             <Link
               href="/"

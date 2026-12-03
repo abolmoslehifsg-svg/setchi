@@ -17,6 +17,7 @@ import {
   upsertPost,
 } from "@/lib/cms/storage";
 import { RevisionsPanel } from "@/components/cms/RevisionsPanel";
+import { applyTemplate, PAGE_TEMPLATES } from "@/lib/cms/templates";
 import { emptyPost, slugify, type CmsPost, type CmsStatus, type CmsTerm } from "@/lib/cms/types";
 
 type Filter = "all" | CmsStatus;
@@ -251,6 +252,27 @@ export default function CmsPostsAdmin() {
         </div>
 
         <h3 className="mb-2 text-sm font-semibold">محتوا</h3>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[var(--secondary)]">قالب آماده:</span>
+          {PAGE_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              title={tpl.description}
+              className="rounded-full border border-[var(--border)] px-3 py-1 text-[11px] hover:bg-[var(--muted)]"
+              onClick={() => {
+                if (
+                  editing.blocks.length > 0 &&
+                  !confirm("بلوک‌های فعلی با قالب جایگزین شوند؟")
+                )
+                  return;
+                setEditing({ ...editing, blocks: applyTemplate(tpl.id) });
+              }}
+            >
+              {tpl.name}
+            </button>
+          ))}
+        </div>
         <BlockEditor
           blocks={editing.blocks}
           onChange={(blocks) => setEditing({ ...editing, blocks })}

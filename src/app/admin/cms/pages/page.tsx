@@ -26,6 +26,7 @@ export default function CmsPagesAdmin() {
   const [editing, setEditing] = useState<CmsPage | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<string[]>([]);
+  const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
   const [featPicker, setFeatPicker] = useState(false);
 
@@ -40,10 +41,19 @@ export default function CmsPagesAdmin() {
       filter === "all"
         ? list.filter((p) => p.status !== "trash")
         : list.filter((p) => p.status === filter);
-    return [...base].sort(
+    const s = q.trim().toLowerCase();
+    const filtered = s
+      ? base.filter(
+          (p) =>
+            p.title.toLowerCase().includes(s) ||
+            p.slug.toLowerCase().includes(s) ||
+            (p.excerpt || "").toLowerCase().includes(s)
+        )
+      : base;
+    return [...filtered].sort(
       (a, b) => (a.menuOrder ?? 0) - (b.menuOrder ?? 0) || b.updatedAt - a.updatedAt
     );
-  }, [list, filter]);
+  }, [list, filter, q]);
 
   const save = () => {
     if (!editing) return;
@@ -302,7 +312,7 @@ export default function CmsPagesAdmin() {
         </button>
       </div>
       {msg && <p className="mb-2 text-sm text-green-700">{msg}</p>}
-      <div className="mb-4 flex flex-wrap gap-3 text-sm">
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -313,6 +323,12 @@ export default function CmsPagesAdmin() {
             {t.label} ({t.n})
           </button>
         ))}
+        <input
+          className="mr-auto min-w-[10rem] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm max-w-xs"
+          placeholder="جستجو عنوان / نامک…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       </div>
       {selected.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-[var(--muted)] px-3 py-2 text-sm">

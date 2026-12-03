@@ -81,6 +81,30 @@ export function BlockRenderer({ blocks }: { blocks: CmsBlock[] }) {
                 dangerouslySetInnerHTML={{ __html: b.html }}
               />
             );
+          case "gallery": {
+            const cols = b.columns || 3;
+            const grid =
+              cols === 2
+                ? "grid-cols-2"
+                : cols === 4
+                  ? "grid-cols-2 sm:grid-cols-4"
+                  : "grid-cols-2 sm:grid-cols-3";
+            return (
+              <div key={b.id} className={`grid ${grid} gap-3`}>
+                {(b.images || [])
+                  .filter((im) => im.src)
+                  .map((im, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={i}
+                      src={im.src}
+                      alt={im.alt || ""}
+                      className="aspect-square w-full rounded-xl object-cover border border-[var(--border)]"
+                    />
+                  ))}
+              </div>
+            );
+          }
           default:
             return null;
         }

@@ -64,6 +64,9 @@ export function BlockEditor({ blocks, onChange }: Props) {
           columns: 3,
         };
         break;
+      case "video":
+        block = { id: newId("b"), type: "video", src: "", poster: "", caption: "" };
+        break;
       default:
         return;
     }
@@ -326,6 +329,39 @@ export function BlockEditor({ blocks, onChange }: Props) {
                 </div>
               )}
 
+              {b.type === "video" && (
+                <div className="space-y-2">
+                  <input
+                    dir="ltr"
+                    placeholder="URL ویدیو (mp4 / webm)"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                    value={b.src}
+                    onChange={(e) => update(b.id, { src: e.target.value })}
+                  />
+                  <input
+                    dir="ltr"
+                    placeholder="پوستر (اختیاری)"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                    value={b.poster || ""}
+                    onChange={(e) => update(b.id, { poster: e.target.value })}
+                  />
+                  <input
+                    placeholder="توضیح"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                    value={b.caption || ""}
+                    onChange={(e) => update(b.id, { caption: e.target.value })}
+                  />
+                  {b.src && (
+                    <video
+                      src={b.src}
+                      poster={b.poster || undefined}
+                      controls
+                      className="max-h-40 w-full rounded-lg bg-black"
+                    />
+                  )}
+                </div>
+              )}
+
               {b.type === "divider" && (
                 <p className="text-center text-xs text-[var(--secondary)]">— جداکننده —</p>
               )}
@@ -344,6 +380,7 @@ export function BlockEditor({ blocks, onChange }: Props) {
                 ["divider", "خط"],
                 ["html", "HTML"],
                 ["gallery", "گالری"],
+                ["video", "ویدیو"],
               ] as const
             ).map(([t, label]) => (
               <button

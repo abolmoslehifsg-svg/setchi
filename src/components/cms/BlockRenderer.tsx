@@ -60,6 +60,19 @@ export function BlockRenderer({ blocks }: { blocks: CmsBlock[] }) {
             );
           case "divider":
             return <hr key={b.id} className="border-[var(--border)]" />;
+          case "list": {
+            const ListTag = b.ordered ? "ol" : "ul";
+            return (
+              <ListTag
+                key={b.id}
+                className={`pr-5 space-y-1 ${b.ordered ? "list-decimal" : "list-disc"}`}
+              >
+                {(b.items || []).map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ListTag>
+            );
+          }
           case "html":
             return (
               <div

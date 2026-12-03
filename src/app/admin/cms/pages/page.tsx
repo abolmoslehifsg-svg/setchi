@@ -3,74 +3,100 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BlockEditor } from "@/components/cms/BlockEditor";
+import { MediaPicker } from "@/components/cms/MediaPicker";
 import {
+  countByStatus,
   loadPages,
   publicPageHref,
   removePage,
+  trashPage,
   upsertPage,
 } from "@/lib/cms/storage";
-import { emptyPage, slugify, type CmsPage } from "@/lib/cms/types";
+import { emptyPage, slugify, type CmsPage, type CmsStatus } from "@/lib/cms/types";
+
+type Filter = "all" | CmsStatus;
 
 export default function CmsPagesAdmin() {
   const [list, setList] = useState<CmsPage[]>([]);
   const [editing, setEditing] = useState<CmsPage | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selected, setSelected] = useState<string[]>([]);
   const [msg, setMsg] = useState("");
+  const [featPicker, setFeatPicker] = useState(false);
 
   const refresh = () => setList(loadPages());
-
   useEffect(() => {
     refresh();
   }, []);
 
-  const startNew = () => setEditing(emptyPage());
-  const startEdit = (p: CmsPage) => setEditing({ ...p, blocks: [...p.blocks] });
+  const counts = useMemo(() => countByStatus(list), [list]);
+  const visible = useMemo(() => {
+    const base =
+      filter === "all"
+        ? list.filter((p) => p.status !== "trash")
+        : list.filter((p) => p.status === filter);
+    return [...base].sort(
+      (a, b) => (a.menuOrder ?? 0) - (b.menuOrder ?? 0) || b.updatedAt - a.updatedAt
+    );
+  }, [list, filter]);
 
   const save = () => {
     if (!editing) return;
-    const slug = slugify(editing.slug || editing.title);
-    upsertPage({ ...editing, slug, updatedAt: Date.now() });
-    setMsg("ذخیره شد");
+    upsertPage({
+      ...editing,
+      slug: slugify(editing.slug || editing.title),
+      menuOrder: editing.menuOrder ?? 0,
+      template: editing.template || "default",
+      updatedAt: Date.now(),
+    });
+    setMsg("برگه ذخیره شد");
     setEditing(null);
     refresh();
     setTimeout(() => setMsg(""), 2000);
   };
 
-  const del = (id: string) => {
-    if (!confirm("حذف این برگه؟")) return;
-    removePage(id);
-    if (editing?.id === id) setEditing(null);
+  const bulkTrash = () => {
+    if (!selected.length || !confirm(`انتقال ${selected.length} مورد به زباله‌دان؟`)) return;
+    selected.forEach((id) => trashPage(id));
+    setSelected([]);
     refresh();
   };
 
-  const sorted = useMemo(
-    () => [...list].sort((a, b) => b.updatedAt - a.updatedAt),
-    [list]
-  );
+  const depthLabel = (p: CmsPage) => {
+    let d = 0;
+    let cur: string | null | undefined = p.parentId;
+    const guard = new Set<string>();
+    while (cur && !guard.has(cur)) {
+      guard.add(cur);
+      d++;
+      cur = list.find((x) => x.id === cur)?.parentId;
+    }
+    return d > 0 ? "— ".repeat(Math.min(d, 4)) : "";
+  };
 
   if (editing) {
     return (
       <div className="max-w-3xl" dir="rtl">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setEditing(null)} className="text-sm text-link">
-            ← برگشت به لیست
+            ← همه برگه‌ها
           </button>
           <button type="button" onClick={save} className="btn btn-cta px-4 py-2 text-sm">
-            ذخیره
+            به‌روزرسانی
           </button>
           <select
             className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-2 py-1.5 text-sm"
             value={editing.status}
-            onChange={(e) =>
-              setEditing({ ...editing, status: e.target.value as CmsPage["status"] })
-            }
+            onChange={(e) => setEditing({ ...editing, status: e.target.value as CmsStatus })}
           >
             <option value="draft">پیش‌نویس</option>
-            <option value="publish">منتشر</option>
+            <option value="publish">منتشرشده</option>
+            <option value="private">خصوصی</option>
           </select>
         </div>
 
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          <div>
+          <div className="sm:col-span-2">
             <label className="mb-1 block text-xs text-[var(--secondary)]">عنوان</label>
             <input
               className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
@@ -79,69 +105,266 @@ export default function CmsPagesAdmin() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[var(--secondary)]">نامک (slug)</label>
+            <label className="mb-1 block text-xs text-[var(--secondary)]">نامک</label>
             <input
               dir="ltr"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-mono"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 font-mono text-sm"
               value={editing.slug}
               onChange={(e) => setEditing({ ...editing, slug: e.target.value })}
             />
           </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--secondary)]">برگه والد</label>
+            <select
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+              value={editing.parentId || ""}
+              onChange={(e) => setEditing({ ...editing, parentId: e.target.value || null })}
+            >
+              <option value="">— بدون والد (سطح اول) —</option>
+              {list
+                .filter((pg) => pg.id !== editing.id && pg.status !== "trash")
+                .map((pg) => (
+                  <option key={pg.id} value={pg.id}>
+                    {pg.title}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--secondary)]">ترتیب منو</label>
+            <input
+              type="number"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+              value={editing.menuOrder ?? 0}
+              onChange={(e) => setEditing({ ...editing, menuOrder: Number(e.target.value) || 0 })}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--secondary)]">قالب</label>
+            <select
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+              value={editing.template || "default"}
+              onChange={(e) =>
+                setEditing({ ...editing, template: e.target.value as CmsPage["template"] })
+              }
+            >
+              <option value="default">پیش‌فرض</option>
+              <option value="full-width">تمام‌عرض</option>
+              <option value="narrow">باریک</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs text-[var(--secondary)]">خلاصه</label>
+            <textarea
+              rows={2}
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+              value={editing.excerpt || ""}
+              onChange={(e) => setEditing({ ...editing, excerpt: e.target.value })}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs text-[var(--secondary)]">تصویر شاخص</label>
+            <div className="flex gap-2">
+              <input
+                dir="ltr"
+                className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+                value={editing.featuredImage || ""}
+                onChange={(e) => setEditing({ ...editing, featuredImage: e.target.value })}
+              />
+              <button
+                type="button"
+                className="rounded-xl border border-[var(--border)] px-3 text-xs"
+                onClick={() => setFeatPicker(true)}
+              >
+                رسانه
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--secondary)]">SEO عنوان</label>
+            <input
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+              value={editing.seoTitle || ""}
+              onChange={(e) => setEditing({ ...editing, seoTitle: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-[var(--secondary)]">SEO توضیح</label>
+            <input
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm"
+              value={editing.seoDescription || ""}
+              onChange={(e) => setEditing({ ...editing, seoDescription: e.target.value })}
+            />
+          </div>
         </div>
 
+        <h3 className="mb-2 text-sm font-semibold">محتوا</h3>
         <BlockEditor
           blocks={editing.blocks}
           onChange={(blocks) => setEditing({ ...editing, blocks })}
+        />
+
+        <MediaPicker
+          open={featPicker}
+          onClose={() => setFeatPicker(false)}
+          onSelect={(src) => setEditing({ ...editing, featuredImage: src })}
         />
       </div>
     );
   }
 
+  const tabs: { id: Filter; label: string; n: number }[] = [
+    { id: "all", label: "همه", n: counts.all - counts.trash },
+    { id: "publish", label: "منتشرشده", n: counts.publish },
+    { id: "draft", label: "پیش‌نویس", n: counts.draft },
+    { id: "trash", label: "زباله‌دان", n: counts.trash },
+  ];
+
   return (
-    <div className="max-w-3xl" dir="rtl">
-      <div className="mb-6 flex items-center justify-between gap-3">
+    <div className="max-w-4xl" dir="rtl">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">برگه‌ها</h1>
-          <p className="text-sm text-[var(--secondary)]">Pages — شبیه برگه‌های وردپرس</p>
+          <p className="text-sm text-[var(--secondary)]">Pages — سلسله‌مراتب و قالب</p>
         </div>
-        <button type="button" onClick={startNew} className="btn btn-cta px-4 py-2 text-sm">
-          + برگه جدید
+        <button
+          type="button"
+          onClick={() => setEditing(emptyPage())}
+          className="btn btn-cta px-4 py-2 text-sm"
+        >
+          افزودن برگه
         </button>
       </div>
-      {msg && <p className="mb-3 text-sm text-green-700">{msg}</p>}
 
-      {sorted.length === 0 ? (
-        <p className="text-sm text-[var(--secondary)]">هنوز برگه‌ای نیست.</p>
-      ) : (
-        <ul className="space-y-2">
-          {sorted.map((p) => (
-            <li
-              key={p.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3"
-            >
-              <div>
-                <p className="font-medium">{p.title}</p>
-                <p className="text-xs text-[var(--secondary)]" dir="ltr">
-                  /{p.slug} · {p.status === "publish" ? "منتشر" : "پیش‌نویس"}
-                </p>
-              </div>
-              <div className="flex gap-2 text-sm">
-                {p.status === "publish" && (
-                  <Link href={publicPageHref(p.slug)} className="text-link" target="_blank">
-                    مشاهده
-                  </Link>
-                )}
-                <button type="button" className="text-link" onClick={() => startEdit(p)}>
-                  ویرایش
-                </button>
-                <button type="button" className="text-red-600" onClick={() => del(p.id)}>
-                  حذف
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+      {msg && <p className="mb-2 text-sm text-green-700">{msg}</p>}
+
+      <div className="mb-4 flex flex-wrap gap-3 text-sm">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setFilter(t.id)}
+            className={filter === t.id ? "font-semibold" : "text-link"}
+          >
+            {t.label} ({t.n})
+          </button>
+        ))}
+      </div>
+
+      {selected.length > 0 && (
+        <div className="mb-3 flex items-center gap-3 rounded-lg bg-[var(--muted)] px-3 py-2 text-sm">
+          <span>{selected.length} انتخاب‌شده</span>
+          <button type="button" className="text-red-600" onClick={bulkTrash}>
+            زباله‌دان
+          </button>
+        </div>
       )}
+
+      <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+        <table className="w-full text-sm">
+          <thead className="bg-[var(--muted)] text-right">
+            <tr>
+              <th className="w-8 p-2">
+                <input
+                  type="checkbox"
+                  checked={visible.length > 0 && selected.length === visible.length}
+                  onChange={(e) =>
+                    setSelected(e.target.checked ? visible.map((p) => p.id) : [])
+                  }
+                />
+              </th>
+              <th className="p-2">عنوان</th>
+              <th className="p-2">وضعیت</th>
+              <th className="p-2">تاریخ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="p-6 text-center text-[var(--secondary)]">
+                  موردی نیست.
+                </td>
+              </tr>
+            ) : (
+              visible.map((p) => (
+                <tr key={p.id} className="border-t border-[var(--border)] hover:bg-[var(--muted)]/40">
+                  <td className="p-2">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(p.id)}
+                      onChange={(e) =>
+                        setSelected((s) =>
+                          e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id)
+                        )
+                      }
+                    />
+                  </td>
+                  <td className="p-2">
+                    <button
+                      type="button"
+                      className="font-medium text-link text-right"
+                      onClick={() => setEditing({ ...p, blocks: [...p.blocks] })}
+                    >
+                      {depthLabel(p)}
+                      {p.title || "(بدون عنوان)"}
+                    </button>
+                    {p.parentId && (
+                      <p className="text-[10px] text-[var(--secondary)]">
+                        والد: {list.find((x) => x.id === p.parentId)?.title || "…"}
+                      </p>
+                    )}
+                    <div className="mt-1 flex gap-2 text-xs text-[var(--secondary)]">
+                      <button type="button" onClick={() => setEditing({ ...p, blocks: [...p.blocks] })}>
+                        ویرایش
+                      </button>
+                      {p.status === "publish" && (
+                        <Link href={publicPageHref(p.slug)} target="_blank">
+                          نمایش
+                        </Link>
+                      )}
+                      {p.status !== "trash" ? (
+                        <button
+                          type="button"
+                          className="text-red-600"
+                          onClick={() => {
+                            trashPage(p.id);
+                            refresh();
+                          }}
+                        >
+                          زباله
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-red-600"
+                          onClick={() => {
+                            if (confirm("حذف دائم؟")) {
+                              removePage(p.id);
+                              refresh();
+                            }
+                          }}
+                        >
+                          حذف دائم
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                  <td className="p-2 text-xs">{statusLabel(p.status)}</td>
+                  <td className="p-2 text-xs text-[var(--secondary)]">
+                    {new Date(p.updatedAt).toLocaleDateString("fa-IR")}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
+  );
+}
+
+function statusLabel(s: string) {
+  return (
+    { publish: "منتشرشده", draft: "پیش‌نویس", private: "خصوصی", trash: "زباله" }[s] || s
   );
 }

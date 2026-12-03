@@ -18,6 +18,7 @@ const MENU = [
   { href: "/admin/cms/media/", label: "رسانه", icon: "🖼" },
   { href: "/admin/cms/menus/", label: "فهرست‌ها", icon: "☰" },
   { href: "/admin/cms/categories/", label: "دسته‌ها", icon: "🏷" },
+  { href: "/admin/cms/comments/", label: "دیدگاه‌ها", icon: "💬" },
   { href: "/admin/cms/settings/", label: "تنظیمات CMS", icon: "⚙" },
   { href: "/admin/cms/tools/", label: "ابزارها", icon: "⇪" },
   { href: "/admin/products/", label: "محصولات و انبار", icon: "▤" },

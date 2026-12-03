@@ -43,11 +43,29 @@ function ViewerInner() {
     );
   }
 
+  const width =
+    doc.template === "full-width"
+      ? "max-w-5xl"
+      : doc.template === "narrow"
+        ? "max-w-xl"
+        : "max-w-3xl";
+
   return (
-    <article className="mx-auto max-w-3xl px-4 py-12 sm:py-16" dir="rtl">
+    <article className={`mx-auto ${width} px-4 py-12 sm:py-16`} dir="rtl">
       <p className="mb-2 text-xs text-[var(--secondary)]">
         {new Date(doc.updatedAt).toLocaleDateString("fa-IR")}
       </p>
+      {doc.featuredImage && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={doc.featuredImage}
+          alt=""
+          className="mb-8 max-h-80 w-full rounded-2xl object-cover"
+        />
+      )}
+      {doc.excerpt && (
+        <p className="mb-6 text-lg leading-8 text-[var(--secondary)]">{doc.excerpt}</p>
+      )}
       <BlockRenderer blocks={doc.blocks} />
     </article>
   );

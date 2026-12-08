@@ -1,58 +1,46 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+"use client";
 
-export const metadata: Metadata = {
-  title: "همکاری | SETCHI",
-  description: "همکاری با ستچی — برند، تولید محتوا، سرمایه‌گذاری و پارتنرشیپ",
-};
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { loadSiteContent } from "@/lib/site-content";
 
 export default function CollaboratePage() {
+  const [tg, setTg] = useState("");
+  useEffect(() => {
+    setTg(loadSiteContent().telegramUrl || "");
+  }, []);
+
   return (
-    <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
-      <p className="text-xs font-medium tracking-widest text-[var(--accent)] uppercase mb-3">Collaborate</p>
-      <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">همکاری با ستچی</h1>
-      <p className="mt-4 text-[var(--secondary)] leading-relaxed">
-        اگر برند پوشاک، تولیدکننده محتوا، سرمایه‌گذار یا پارتنر بالقوه هستی و می‌خواهی با SETCHI کار کنی،
-        مستقیم در تلگرام پیام بده.
+    <div className="mx-auto max-w-3xl px-4 py-12 lg:py-16" dir="rtl">
+      <p className="text-xs tracking-widest text-[var(--accent)] uppercase mb-2">Partners</p>
+      <h1 className="text-3xl font-bold mb-3">همکاری با ستچی</h1>
+      <p className="text-[var(--secondary)] leading-relaxed mb-8">
+        ستچی فروشگاه تک‌فروشنده نیست؛ تمرکز روی کشف استایل و معرفی محصول در ترکیب واقعی است.
+        در فاز آزمایشی، همکاری دستی با تعداد محدود فروشنده انجام می‌شود.
       </p>
-
-      <ul className="mt-8 space-y-3 text-sm text-[var(--secondary)]">
-        <li className="flex gap-2"><span className="text-[var(--accent)]">•</span> همکاری برند و تأمین محصول</li>
-        <li className="flex gap-2"><span className="text-[var(--accent)]">•</span> تولید محتوا و استایلینگ</li>
-        <li className="flex gap-2"><span className="text-[var(--accent)]">•</span> سرمایه‌گذاری و شتاب‌دهی</li>
-        <li className="flex gap-2"><span className="text-[var(--accent)]">•</span> همکاری فنی و محصول</li>
-      </ul>
-
-      <div className="mt-10 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 sm:p-8">
-        <p className="text-sm text-[var(--secondary)] mb-2">ارتباط مستقیم</p>
-        <a
-          href="https://t.me/tenmanogod"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-2xl font-bold text-[var(--accent)] hover:underline"
-          dir="ltr"
-        >
-          @tenmanogod
-        </a>
-        <p className="mt-4 text-sm text-[var(--secondary)]">
-          در پیام اول، خودت و نوع همکاری پیشنهادی را کوتاه معرفی کن.
-        </p>
-        <a
-          href="https://t.me/tenmanogod"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-6 inline-flex rounded-full bg-[var(--foreground)] px-7 py-3 text-sm font-medium text-[var(--background)] hover:bg-[var(--accent)]"
-        >
-          شروع گفتگو در تلگرام
-        </a>
-      </div>
-
-      <p className="mt-8 text-sm text-[var(--secondary)]">
-        بیشتر درباره ما:{" "}
-        <Link href="/about/" className="text-[var(--accent)] hover:underline">
-          درباره ستچی
+      <section className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
+        <h2 className="font-bold mb-3">شرایط فاز آزمایشی (پایلوت)</h2>
+        <ol className="list-decimal pr-5 space-y-2 text-sm text-[var(--secondary)]">
+          <li>ارسال مشخصات برند، نمونه عکس، قیمت و موجودی تقریبی</li>
+          <li>تأیید کیفیت و سبک توسط تیم ستچی</li>
+          <li>ثبت محصول در کاتالوگ و اتصال به چند استایل</li>
+          <li>سفارش‌ها دستی هماهنگ می‌شوند؛ کمیسیون در قرارداد پایلوت مشخص می‌شود</li>
+        </ol>
+      </section>
+      <div className="flex flex-wrap gap-3">
+        {tg ? (
+          <a href={tg} target="_blank" rel="noopener noreferrer" className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm text-[var(--background)]">
+            پیام همکاری در تلگرام
+          </a>
+        ) : (
+          <Link href="/contact/" className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm text-[var(--background)]">
+            تماس
+          </Link>
+        )}
+        <Link href="/support/" className="rounded-full border border-[var(--border)] px-6 py-3 text-sm">
+          پشتیبانی
         </Link>
-      </p>
+      </div>
     </div>
   );
 }

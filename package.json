@@ -1,14 +1,16 @@
 {
   "name": "setchi",
-  "version": "2.1.0",
+  "version": "2.2.0-marketplace",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:types": "echo Generate types from Supabase after schema apply"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
     "next": "15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

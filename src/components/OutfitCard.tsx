@@ -23,12 +23,14 @@ export function OutfitCard({ outfit, priority = false }: OutfitCardProps) {
   const { isFavorite, toggleFavorite } = useFavorites();
   const fav = isFavorite(outfit.id);
   const price =
-    getOutfitTotalPrice(outfit.items.map((i) => i.productId)) || outfit.estimatedPrice;
+    getOutfitTotalPrice(outfit.items.map((i) => i.productId)) ||
+    outfit.estimatedPrice;
   const oc = outfit.occasion[0];
   const se = getOutfitSeasons(outfit)[0];
+  const heartClass = fav ? "text-[var(--cta)]" : "text-[var(--foreground)]";
 
   return (
-    <div className="group relative block overflow-hidden rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm card-interactive">
+    <div className="group relative block overflow-hidden rounded-2xl bg-[var(--card)] border border-[var(--border)] card-interactive">
       <button
         type="button"
         onClick={(e) => {
@@ -36,10 +38,11 @@ export function OutfitCard({ outfit, priority = false }: OutfitCardProps) {
           e.stopPropagation();
           toggleFavorite(outfit.id);
         }}
-        className={`absolute top-3 left-3 z-10 w-9 h-9 rounded-full bg-white/90 backdrop-blur flex items-center justify-center hover:scale-110 active:scale-95 transition-transform ${
-          fav ? "text-red-500" : "text-[var(--foreground)] hover:text-red-500"
-        }`}
-        aria-label="علاقه‌مندی"
+        className={
+          "absolute top-3 left-3 z-10 w-9 h-9 rounded-full bg-[var(--card)]/95 border border-[var(--border)] flex items-center justify-center hover:scale-105 active:scale-95 transition-transform " +
+          heartClass
+        }
+        aria-label={fav ? "حذف از علاقه‌مندی‌ها" : "افزودن به علاقه‌مندی‌ها"}
         aria-pressed={fav}
       >
         <svg
@@ -48,6 +51,7 @@ export function OutfitCard({ outfit, priority = false }: OutfitCardProps) {
           viewBox="0 0 24 24"
           stroke="currentColor"
           strokeWidth={1.5}
+          aria-hidden
         >
           <path
             strokeLinecap="round"
@@ -68,24 +72,22 @@ export function OutfitCard({ outfit, priority = false }: OutfitCardProps) {
           />
           <div className="absolute bottom-3 right-3 left-3 flex flex-wrap gap-1.5">
             {oc && (
-              <span className="rounded-full bg-black/55 text-white text-[10px] font-medium px-2 py-0.5 backdrop-blur">
+              <span className="rounded-full bg-[var(--primary)]/80 text-[var(--primary-foreground)] text-[10px] font-medium px-2 py-0.5">
                 {OCCASION_LABEL_FA[oc] || oc}
               </span>
             )}
             {se && (
-              <span className="rounded-full bg-black/55 text-white text-[10px] font-medium px-2 py-0.5 backdrop-blur">
+              <span className="rounded-full bg-[var(--primary)]/80 text-[var(--primary-foreground)] text-[10px] font-medium px-2 py-0.5">
                 {seasonLabel(se)}
               </span>
             )}
           </div>
         </div>
         <div className="p-4">
-          <h3 className="font-semibold group-hover:text-[var(--accent)] transition-colors duration-300">
+          <h3 className="font-semibold group-hover:text-[var(--link)] transition-colors duration-300">
             {outfit.titleFa}
           </h3>
-          <p className="mt-1 text-sm text-[var(--secondary)] line-clamp-2">
-            {outfit.descriptionFa}
-          </p>
+          <p className="mt-1 text-sm text-[var(--secondary)] line-clamp-2">{outfit.descriptionFa}</p>
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="text-sm font-medium">{formatPrice(price)}</span>
             <span className="text-[10px] text-[var(--secondary)] shrink-0">

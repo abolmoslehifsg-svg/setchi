@@ -64,23 +64,26 @@ export default function CartPage() {
       source: item.source,
     }));
     const message = buildOrderMessage(code, customer, lines);
-    saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel });
+
     if (channel === "whatsapp") {
       const url = whatsappLink(message);
       if (!url) {
-        setErrors({ form: "واتساپ سفارش تنظیم نشده." });
+        setErrors({ form: "واتساپ تنظیم نشده. درخواست ذخیره نشد." });
         return;
       }
+      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel });
       window.open(url, "_blank", "noopener,noreferrer");
     } else if (channel === "telegram") {
       const url = telegramLink();
       if (!url) {
-        setErrors({ form: "تلگرام سفارش تنظیم نشده." });
+        setErrors({ form: "تلگرام تنظیم نشده. درخواست ذخیره نشد." });
         return;
       }
+      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel });
       void navigator.clipboard?.writeText(message);
       window.open(url, "_blank", "noopener,noreferrer");
     } else {
+      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel });
       void navigator.clipboard?.writeText(message);
     }
     setDone({ code, message });
@@ -91,9 +94,7 @@ export default function CartPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16" dir="rtl">
         <h1 className="text-2xl font-bold mb-2">درخواست سفارش آماده شد · {done.code}</h1>
-        <p className="text-sm text-[var(--secondary)] mb-2">
-          این درخواست است، نه تأیید نهایی. موجودی و ارسال پس از بررسی دستی مشخص می‌شود.
-        </p>
+        <p className="text-sm text-[var(--secondary)] mb-2">این درخواست است، نه تأیید نهایی.</p>
         <ol className="mb-6 text-sm text-[var(--secondary)] list-decimal pr-5 space-y-1">
           <li>درخواست آماده شده</li>
           <li>ارسال برای فروشنده / پشتیبانی</li>
@@ -101,9 +102,7 @@ export default function CartPage() {
         </ol>
         <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4 text-xs mb-6">{done.message}</pre>
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm" onClick={() => navigator.clipboard?.writeText(done.message)}>
-            کپی متن درخواست
-          </button>
+          <button type="button" className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm" onClick={() => navigator.clipboard?.writeText(done.message)}>کپی متن درخواست</button>
           <Link href="/products/" className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]">ادامه خرید</Link>
         </div>
       </div>
@@ -111,9 +110,7 @@ export default function CartPage() {
   }
 
   const field = (key: string) =>
-    `w-full rounded-xl border px-3 py-2.5 text-sm bg-[var(--background)] ${
-      errors[key] ? "border-red-500" : "border-[var(--border)]"
-    }`;
+    `w-full rounded-xl border px-3 py-2.5 text-sm bg-[var(--background)] ${errors[key] ? "border-red-500" : "border-[var(--border)]"}`;
 
   return (
     <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-10 lg:py-16" dir="rtl">

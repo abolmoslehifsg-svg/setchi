@@ -1,5 +1,5 @@
--- Row Level Security for SETCHI marketplace
--- Never allow self-escalation of roles, self-approval of sellers, or self-publish of products.
+-- SETCHI RLS — idempotent: safe to re-run after schema.sql
+-- Drops every policy this file creates, then recreates.
 
 alter table public.profiles enable row level security;
 alter table public.addresses enable row level security;
@@ -46,8 +46,24 @@ returns boolean language sql stable security definer set search_path = public as
   );
 $$;
 
-drop policy if exists profiles_select_own on public.profiles;
-drop policy if exists profiles_update_own on public.profiles;
+do $$
+declare r record;
+begin
+  for r in
+    select policyname, tablename
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in (
+        'profiles','addresses','sellers','products','product_images','product_variants',
+        'inventory','carts','cart_items','orders','seller_orders','order_items','payments',
+        'wardrobe_items','wishlists','notifications','categories','brands','shipments',
+        'refunds','settlements','commissions','audit_logs'
+      )
+  loop
+    execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
 create policy profiles_select_own on public.profiles
   for select using (id = auth.uid() or public.is_admin());
 create policy profiles_update_own on public.profiles
@@ -58,23 +74,20 @@ create policy profiles_update_own on public.profiles
     or (
       id = auth.uid()
       and role = (select p.role from public.profiles p where p.id = auth.uid())
-      and coalesce(is_banned, false) = coalesce((select p.is_banned from public.profiles p where p.id = auth.uid()), false)
+      and is_banned is not distinct from (select p.is_banned from public.profiles p where p.id = auth.uid())
     )
   );
 
-drop policy if exists addresses_all_own on public.addresses;
 create policy addresses_all_own on public.addresses
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
-drop policy if exists sellers_read_approved on public.sellers;
-drop policy if exists sellers_insert_own on public.sellers;
-drop policy if exists sellers_update_own on public.sellers;
 create policy sellers_read_approved on public.sellers
   for select using (status = 'approved' or owner_id = auth.uid() or public.is_admin());
 create policy sellers_insert_own on public.sellers
   for insert with check (
     owner_id = auth.uid()
     and status = 'pending'
+    and commission_pct is not distinct from 15
   );
 create policy sellers_update_own on public.sellers
   for update
@@ -88,18 +101,12 @@ create policy sellers_update_own on public.sellers
     )
   );
 
-drop policy if exists products_read_active on public.products;
-drop policy if exists products_seller_write on public.products;
-drop policy if exists products_seller_update on public.products;
 create policy products_read_active on public.products
   for select using (status = 'active' or public.owns_seller(seller_id) or public.is_admin());
 create policy products_seller_write on public.products
   for insert with check (
     public.is_admin()
-    or (
-      public.seller_is_approved(seller_id)
-      and status in ('draft', 'pending_review')
-    )
+    or (public.seller_is_approved(seller_id) and status in ('draft', 'pending_review'))
   );
 create policy products_seller_update on public.products
   for update
@@ -109,7 +116,6 @@ create policy products_seller_update on public.products
     or (
       public.seller_is_approved(seller_id)
       and status in ('draft', 'pending_review', 'rejected')
-      and status is distinct from 'active'
     )
   );
 
@@ -118,18 +124,17 @@ create policy product_images_read on public.product_images
     public.is_admin()
     or exists (
       select 1 from public.products p
-      where p.id = product_id
-        and (p.status = 'active' or public.owns_seller(p.seller_id))
+      where p.id = product_id and (p.status = 'active' or public.owns_seller(p.seller_id))
     )
   );
 create policy product_images_write on public.product_images
   for all using (
     public.is_admin()
-    or exists (select 1 from public.products p where p.id = product_id and public.owns_seller(p.seller_id))
+    or exists (select 1 from public.products p where p.id = product_id and public.seller_is_approved(p.seller_id))
   )
   with check (
     public.is_admin()
-    or exists (select 1 from public.products p where p.id = product_id and public.owns_seller(p.seller_id))
+    or exists (select 1 from public.products p where p.id = product_id and public.seller_is_approved(p.seller_id))
   );
 
 create policy product_variants_read on public.product_variants
@@ -137,18 +142,17 @@ create policy product_variants_read on public.product_variants
     public.is_admin()
     or exists (
       select 1 from public.products p
-      where p.id = product_id
-        and (p.status = 'active' or public.owns_seller(p.seller_id))
+      where p.id = product_id and (p.status = 'active' or public.owns_seller(p.seller_id))
     )
   );
 create policy product_variants_write on public.product_variants
   for all using (
     public.is_admin()
-    or exists (select 1 from public.products p where p.id = product_id and public.owns_seller(p.seller_id))
+    or exists (select 1 from public.products p where p.id = product_id and public.seller_is_approved(p.seller_id))
   )
   with check (
     public.is_admin()
-    or exists (select 1 from public.products p where p.id = product_id and public.owns_seller(p.seller_id))
+    or exists (select 1 from public.products p where p.id = product_id and public.seller_is_approved(p.seller_id))
   );
 
 create policy inventory_read on public.inventory
@@ -157,8 +161,7 @@ create policy inventory_read on public.inventory
     or exists (
       select 1 from public.product_variants v
       join public.products p on p.id = v.product_id
-      where v.id = variant_id
-        and (p.status = 'active' or public.owns_seller(p.seller_id))
+      where v.id = variant_id and (p.status = 'active' or public.owns_seller(p.seller_id))
     )
   );
 create policy inventory_write on public.inventory
@@ -167,7 +170,7 @@ create policy inventory_write on public.inventory
     or exists (
       select 1 from public.product_variants v
       join public.products p on p.id = v.product_id
-      where v.id = variant_id and public.owns_seller(p.seller_id)
+      where v.id = variant_id and public.seller_is_approved(p.seller_id)
     )
   )
   with check (
@@ -175,11 +178,10 @@ create policy inventory_write on public.inventory
     or exists (
       select 1 from public.product_variants v
       join public.products p on p.id = v.product_id
-      where v.id = variant_id and public.owns_seller(p.seller_id)
+      where v.id = variant_id and public.seller_is_approved(p.seller_id)
     )
   );
 
-drop policy if exists carts_own on public.carts;
 create policy carts_own on public.carts
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy cart_items_own on public.cart_items
@@ -190,14 +192,14 @@ create policy cart_items_own on public.cart_items
     exists (select 1 from public.carts c where c.id = cart_id and c.user_id = auth.uid())
   );
 
-drop policy if exists orders_own on public.orders;
-drop policy if exists orders_insert_own on public.orders;
 create policy orders_own on public.orders
   for select using (user_id = auth.uid() or public.is_admin());
 create policy orders_insert_own on public.orders
-  for insert with check (user_id = auth.uid());
+  for insert with check (
+    user_id = auth.uid()
+    and status = 'pending_payment'
+  );
 
-drop policy if exists seller_orders_party on public.seller_orders;
 create policy seller_orders_party on public.seller_orders
   for select using (
     public.owns_seller(seller_id) or public.is_admin()
@@ -207,10 +209,7 @@ create policy seller_orders_party on public.seller_orders
 create policy order_items_party on public.order_items
   for select using (
     public.is_admin()
-    or exists (
-      select 1 from public.orders o
-      where o.id = order_id and o.user_id = auth.uid()
-    )
+    or exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid())
     or exists (
       select 1 from public.seller_orders so
       where so.id = seller_order_id and public.owns_seller(so.seller_id)
@@ -226,8 +225,6 @@ create policy payments_own on public.payments
 create policy notifications_own on public.notifications
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
-drop policy if exists wardrobe_own on public.wardrobe_items;
-drop policy if exists wishlist_own on public.wishlists;
 create policy wardrobe_own on public.wardrobe_items
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy wishlist_own on public.wishlists

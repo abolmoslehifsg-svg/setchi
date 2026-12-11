@@ -11,7 +11,7 @@ import { useCart } from "@/context/CartContext";
 type PickRow = { product: Product; size: string; color: string };
 
 export default function TryOnPage() {
-  const [list, setList] = useState<Product[]>(seed.filter((p) => isOrderable(p as any)));
+  const [list, setList] = useState<Product[]>(seed.filter((p) => isOrderable(p)));
   const { addItem } = useCart();
   const router = useRouter();
   const [msg, setMsg] = useState("");
@@ -50,10 +50,17 @@ export default function TryOnPage() {
       if (!list.length) return;
       const first = list[0];
       const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      const active = document.activeElement as HTMLElement | null;
+      const inside = !!(active && root && root.contains(active));
+      if (!inside) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+      if (e.shiftKey && active === first) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && active === last) {
         e.preventDefault();
         first.focus();
       }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +17,8 @@ export default function TryOnPage() {
   const [msg, setMsg] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
   const [picks, setPicks] = useState<PickRow[]>([]);
+  const openBtnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setList(getAllProducts().filter((p) => isOrderable(p)));
@@ -24,11 +26,43 @@ export default function TryOnPage() {
 
   useEffect(() => {
     if (!panelOpen) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const root = panelRef.current;
+    const focusables = () =>
+      root
+        ? Array.from(
+            root.querySelectorAll<HTMLElement>(
+              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+            )
+          ).filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null)
+        : [];
+    requestAnimationFrame(() => {
+      const list = focusables();
+      list[0]?.focus();
+    });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPanelOpen(false);
+      if (e.key === "Escape") {
+        setPanelOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      (prev || openBtnRef.current)?.focus?.();
+    };
   }, [panelOpen]);
 
   const tops = useMemo(
@@ -168,7 +202,7 @@ export default function TryOnPage() {
                 <span>جمع تقریبی</span>
                 <span className="font-bold">{formatPrice(total)}</span>
               </div>
-              <button type="button" onClick={openPanel} className="w-full rounded-full bg-[var(--foreground)] py-3 text-sm text-[var(--background)]">
+              <button ref={openBtnRef} type="button" onClick={openPanel} className="w-full rounded-full bg-[var(--foreground)] py-3 text-sm text-[var(--background)]">
                 انتخاب سایز/رنگ و افزودن به سبد
               </button>
               <div className="mt-2 min-h-[1.25rem] text-xs text-[var(--secondary)]" role="status" aria-live="polite">{msg}</div>
@@ -179,9 +213,9 @@ export default function TryOnPage() {
       </div>
 
       {panelOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--background)] border border-[var(--border)] p-5 shadow-xl">
-            <h2 className="text-lg font-bold mb-4">سایز و رنگ هر قطعه</h2>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="tryon-panel-title">
+          <div ref={panelRef} className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--background)] border border-[var(--border)] p-5 shadow-xl">
+            <h2 id="tryon-panel-title" className="text-lg font-bold mb-4">سایز و رنگ هر قطعه</h2>
             {incompleteMeta && (
               <p className="mb-3 text-xs text-red-600">بعضی محصولات سایز/رنگ ثبت‌شده ندارند و قابل سفارش در این مسیر نیستند.</p>
             )}

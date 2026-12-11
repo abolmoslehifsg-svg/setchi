@@ -6,7 +6,8 @@ import Link from "next/link";
 import { OutfitCard } from "@/components/OutfitCard";
 import { OrderPanel } from "@/components/OrderPanel";
 import { outfits } from "@/data/outfits";
-import { formatPrice, isOrderable } from "@/data/products";
+import { isOrderable } from "@/data/products";
+import { LiveProductPrice } from "@/components/LiveProductPrice";
 import { categoryLabel } from "@/lib/categories";
 import { useLiveProduct } from "@/lib/use-live-catalog";
 import { useFavorites } from "@/context/FavoritesContext";
@@ -26,7 +27,6 @@ export function ProductDetail({
   const [imgIdx, setImgIdx] = useState(0);
 
   useEffect(() => {
-    // بدون پیش‌فرض: کاربر باید سایز و رنگ را صریحاً انتخاب کند
     setSize("");
     setColor("");
     setImgIdx(0);
@@ -51,8 +51,6 @@ export function ProductDetail({
   }
 
   const soldOut = !isOrderable(product);
-  const hasDiscount =
-    product.originalPrice != null && product.originalPrice !== product.price;
   const relatedOutfits = outfits.filter((o) =>
     o.items.some((item) => item.productId === product.id)
   );
@@ -102,13 +100,12 @@ export function ProductDetail({
         <div>
           <p className="text-sm text-[var(--accent)] font-medium">{categoryLabel(product.category)}</p>
           <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">{product.nameFa}</h1>
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-lg font-semibold">
-            <span>{formatPrice(product.price)}</span>
-            {hasDiscount && (
-              <span className="text-sm font-normal text-[var(--secondary)] line-through">
-                {formatPrice(product.originalPrice!)}
-              </span>
-            )}
+          <div className="mt-4">
+            <LiveProductPrice
+              productId={product.id}
+              fallbackPrice={product.price}
+              className="text-2xl font-bold"
+            />
           </div>
 
           {product.descriptionFa && (

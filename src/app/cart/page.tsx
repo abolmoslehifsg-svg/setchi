@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/context/CartContext";
 import { formatPrice, getProductById } from "@/data/products";
 import {
   buildOrderMessage,
+  getPendingOrder,
   isValidPhone,
   newOrderCode,
   saveLocalOrder,
+  setPendingOrder,
   telegramLink,
   whatsappLink,
   type Customer,
@@ -24,6 +26,18 @@ export default function CartPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<{ code: string; message: string } | null>(null);
   const [pending, setPending] = useState<{ code: string; message: string; channel: string } | null>(null);
+  const [copyNote, setCopyNote] = useState("");
+
+  useEffect(() => {
+    const p = getPendingOrder();
+    if (p) {
+      setPending({ code: p.code, message: p.message, channel: p.channel });
+      setName(p.customer.name);
+      setPhone(p.customer.phone);
+      setAddress(p.customer.address);
+      setNote(p.customer.note);
+    }
+  }, []);
 
   const meta = useMemo(() => {
     const map: Record<string, { sizes: string[]; colors: string[] }> = {};
@@ -37,6 +51,17 @@ export default function CartPage() {
     }
     return map;
   }, [items]);
+
+  const copyMessage = async (message: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message);
+        setCopyNote("متن کپی شد.");
+      } else setCopyNote("کپی خودکار ممکن نشد؛ متن را دستی انتخاب کن.");
+    } catch {
+      setCopyNote("کپی ناموفق بود؛ متن را دستی انتخاب کن.");
+    }
+  };
 
   if (items.length === 0 && !done && !pending) {
     return (
@@ -57,7 +82,7 @@ export default function CartPage() {
     return Object.keys(next).length === 0;
   };
 
-  const prepare = (channel: "whatsapp" | "telegram" | "copy") => {
+  const prepare = async (channel: "whatsapp" | "telegram" | "copy") => {
     if (!validate()) return;
     const customer: Customer = { name: name.trim(), phone: phone.trim(), address: address.trim(), note: note.trim() };
     const code = newOrderCode();
@@ -70,29 +95,46 @@ export default function CartPage() {
     if (channel === "whatsapp") {
       const url = whatsappLink(message);
       if (!url) { setErrors({ form: "واتساپ تنظیم نشده." }); return; }
-      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel: "whatsapp-prepared" });
+      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel: "whatsapp", status: "prepared" });
       const win = window.open(url, "_blank", "noopener,noreferrer");
+      setPendingOrder({ code, message, channel: "whatsapp", customer, at: Date.now() });
       setPending({ code, message, channel: "whatsapp" });
-      if (!win) setErrors({ form: "پنجره مسدود شد. متن را کپی کن یا لینک را دستی باز کن." });
+      if (!win) setErrors({ form: "پنجره مسدود شد. متن را کپی کن." });
       return;
     }
     if (channel === "telegram") {
       const url = telegramLink();
       if (!url) { setErrors({ form: "تلگرام تنظیم نشده." }); return; }
-      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel: "telegram-prepared" });
-      void navigator.clipboard?.writeText(message).catch(() => {});
+      saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel: "telegram", status: "prepared" });
+      await copyMessage(message);
       const win = window.open(url, "_blank", "noopener,noreferrer");
+      setPendingOrder({ code, message, channel: "telegram", customer, at: Date.now() });
       setPending({ code, message, channel: "telegram" });
       if (!win) setErrors({ form: "پنجره مسدود شد. متن کپی شده است." });
       return;
     }
-    saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel: "copy" });
-    void navigator.clipboard?.writeText(message).catch(() => {});
+    saveLocalOrder({ code, at: Date.now(), customer, lines, total: totalPrice, channel: "copy", status: "prepared" });
+    await copyMessage(message);
+    setPendingOrder({ code, message, channel: "copy", customer, at: Date.now() });
     setPending({ code, message, channel: "copy" });
   };
 
   const confirmSent = () => {
     if (!pending) return;
+    const customer: Customer = { name: name.trim(), phone: phone.trim(), address: address.trim(), note: note.trim() };
+    saveLocalOrder({
+      code: pending.code,
+      at: Date.now(),
+      customer,
+      lines: items.map((item) => ({
+        productId: item.productId, nameFa: item.nameFa, size: item.size, color: item.color,
+        quantity: item.quantity, price: item.price, source: item.source,
+      })),
+      total: totalPrice,
+      channel: pending.channel,
+      status: "confirmed",
+    });
+    setPendingOrder(null);
     setDone({ code: pending.code, message: pending.message });
     setPending(null);
     clearCart();
@@ -102,13 +144,14 @@ export default function CartPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16" dir="rtl">
         <h1 className="text-2xl font-bold mb-2">درخواست آماده است · {pending.code}</h1>
-        <p className="text-sm text-[var(--secondary)] mb-4">سبد هنوز خالی نشده. بعد از ارسال، تأیید کن.</p>
-        <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4 text-xs mb-6">{pending.message}</pre>
-        {errors.form && <p className="text-sm text-red-600 mb-4">{errors.form}</p>}
+        <p className="text-sm text-[var(--secondary)] mb-4">سبد هنوز خالی نشده. بعد از ارسال تأیید کن. با Refresh هم این مرحله برمی‌گردد.</p>
+        <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4 text-xs mb-4 select-text">{pending.message}</pre>
+        {errors.form && <p className="text-sm text-red-600 mb-3">{errors.form}</p>}
+        {copyNote && <p className="text-xs text-[var(--secondary)] mb-3" role="status">{copyNote}</p>}
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm" onClick={() => navigator.clipboard?.writeText(pending.message)}>کپی متن</button>
+          <button type="button" className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm" onClick={() => copyMessage(pending.message)}>کپی متن</button>
           <button type="button" className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]" onClick={confirmSent}>ارسال کردم · خالی کردن سبد</button>
-          <button type="button" className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm" onClick={() => setPending(null)}>برگشت به سبد</button>
+          <button type="button" className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm" onClick={() => { setPending(null); setPendingOrder(null); }}>برگشت به سبد</button>
         </div>
       </div>
     );
@@ -118,7 +161,7 @@ export default function CartPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16" dir="rtl">
         <h1 className="text-2xl font-bold mb-2">درخواست ثبت محلی شد · {done.code}</h1>
-        <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4 text-xs mb-6">{done.message}</pre>
+        <pre className="whitespace-pre-wrap rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-4 text-xs mb-6 select-text">{done.message}</pre>
         <Link href="/products/" className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]">ادامه خرید</Link>
       </div>
     );

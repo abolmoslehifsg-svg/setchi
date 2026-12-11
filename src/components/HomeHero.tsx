@@ -60,18 +60,18 @@ export function HomeHero() {
               {c.heroLead}
             </p>
             <div className="mt-10 flex flex-wrap gap-3 hero-enter hero-enter-d4">
-              <a href="#today-style" className="btn btn-cta px-8 py-3.5 text-base">
-                استایل امروز من
-              </a>
               <Link
                 href={c.ctaPrimaryHref || "/wardrobe/"}
-                className="btn btn-outline px-8 py-3.5 text-base"
+                className="btn btn-cta px-8 py-3.5 text-base"
               >
-                {c.ctaPrimaryLabel || "کمد من"}
+                {c.ctaPrimaryLabel || "شروع با کمد من"}
               </Link>
+              <a href="#today-style" className="btn btn-outline px-8 py-3.5 text-base">
+                استایل امروز
+              </a>
             </div>
             <p className="mt-4 text-xs text-[var(--primary-foreground)]/60 hero-enter hero-enter-d5">
-              ۳ قدم · موقعیت · فصل · پیشنهاد آماده
+              کمد ← ترکیب ← تکمیل با خرید
             </p>
           </div>
         </div>

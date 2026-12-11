@@ -26,9 +26,9 @@ export function ProductDetail({
   const [imgIdx, setImgIdx] = useState(0);
 
   useEffect(() => {
-    if (!product) return;
-    setSize(product.sizes[0] || "");
-    setColor(product.colors[0] || "");
+    // بدون پیش‌فرض: کاربر باید سایز و رنگ را صریحاً انتخاب کند
+    setSize("");
+    setColor("");
     setImgIdx(0);
   }, [product?.id]);
 

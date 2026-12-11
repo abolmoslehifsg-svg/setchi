@@ -4,14 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatPrice, getAllProducts, products as seed } from "@/data/products";
+import { formatPrice, getAllProducts, isOrderable, products as seed } from "@/data/products";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
 
 type PickRow = { product: Product; size: string; color: string };
 
 export default function TryOnPage() {
-  const [list, setList] = useState<Product[]>(seed);
+  const [list, setList] = useState<Product[]>(seed.filter((p) => isOrderable(p as any)));
   const { addItem } = useCart();
   const router = useRouter();
   const [msg, setMsg] = useState("");
@@ -19,8 +19,17 @@ export default function TryOnPage() {
   const [picks, setPicks] = useState<PickRow[]>([]);
 
   useEffect(() => {
-    setList(getAllProducts());
+    setList(getAllProducts().filter((p) => isOrderable(p)));
   }, []);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPanelOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen]);
 
   const tops = useMemo(
     () => list.filter((p) => p.category === "oversized-tshirt" || p.category === "hoodie"),
@@ -55,11 +64,16 @@ export default function TryOnPage() {
     setMsg("");
   };
 
-  const canConfirm = picks.every((r) => r.size && r.color);
+  const canConfirm = picks.every(
+    (r) => r.size && r.color && (r.product.sizes?.length || 0) > 0 && (r.product.colors?.length || 0) > 0
+  );
+  const incompleteMeta = picks.some(
+    (r) => !(r.product.sizes?.length) || !(r.product.colors?.length)
+  );
 
   const confirmAdd = () => {
     if (!canConfirm) {
-      setMsg("برای هر قطعه سایز و رنگ را انتخاب کن.");
+      setMsg("برای هر قطعه سایز و رنگ واقعی را انتخاب کن.");
       return;
     }
     for (const row of picks) {
@@ -119,7 +133,7 @@ export default function TryOnPage() {
           <p className="text-xs font-medium tracking-widest text-[var(--accent)] uppercase mb-2">تجربی</p>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">سازنده ترکیب لباس</h1>
           <p className="mt-3 text-[var(--secondary)] leading-relaxed">
-            قبل از افزودن به سبد، سایز و رنگ هر قطعه را خودت انتخاب می‌کنی.
+            فقط محصولات قابل سفارش؛ قبل از افزودن به سبد سایز و رنگ واقعی را انتخاب کن.
           </p>
         </div>
 
@@ -135,9 +149,7 @@ export default function TryOnPage() {
                   <p className="p-2 text-xs font-medium line-clamp-2">{p.nameFa}</p>
                 </div>
               ))}
-              {!selected.length && (
-                <p className="col-span-full text-sm text-[var(--secondary)]">هنوز قطعه‌ای انتخاب نشده.</p>
-              )}
+              {!selected.length && <p className="col-span-full text-sm text-[var(--secondary)]">هنوز قطعه‌ای انتخاب نشده.</p>}
             </div>
           </div>
 
@@ -170,29 +182,34 @@ export default function TryOnPage() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--background)] border border-[var(--border)] p-5 shadow-xl">
             <h2 className="text-lg font-bold mb-4">سایز و رنگ هر قطعه</h2>
+            {incompleteMeta && (
+              <p className="mb-3 text-xs text-red-600">بعضی محصولات سایز/رنگ ثبت‌شده ندارند و قابل سفارش در این مسیر نیستند.</p>
+            )}
             <div className="space-y-5">
               {picks.map((row, i) => (
                 <div key={row.product.id} className="rounded-xl border border-[var(--border)] p-3">
                   <p className="text-sm font-medium mb-2">{row.product.nameFa}</p>
                   <label className="block text-xs text-[var(--secondary)] mb-1">سایز</label>
                   <div className="flex flex-wrap gap-1.5 mb-3" dir="ltr">
-                    {(row.product.sizes.length ? row.product.sizes : ["M"]).map((s) => (
-                      <button key={s} type="button"
+                    {(row.product.sizes || []).map((s) => (
+                      <button key={s} type="button" aria-pressed={row.size === s}
                         onClick={() => setPicks((prev) => prev.map((r, j) => (j === i ? { ...r, size: s } : r)))}
                         className={`min-w-9 h-9 px-2 rounded-lg border text-xs ${
                           row.size === s ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent" : "border-[var(--border)]"
                         }`}>{s}</button>
                     ))}
+                    {!(row.product.sizes || []).length && <span className="text-xs text-red-600">اطلاعات سایز ثبت نشده</span>}
                   </div>
                   <label className="block text-xs text-[var(--secondary)] mb-1">رنگ</label>
                   <div className="flex flex-wrap gap-1.5">
-                    {(row.product.colors.length ? row.product.colors : ["Black"]).map((c) => (
-                      <button key={c} type="button"
+                    {(row.product.colors || []).map((c) => (
+                      <button key={c} type="button" aria-pressed={row.color === c}
                         onClick={() => setPicks((prev) => prev.map((r, j) => (j === i ? { ...r, color: c } : r)))}
                         className={`rounded-full px-3 py-1 text-xs border ${
                           row.color === c ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent" : "border-[var(--border)]"
                         }`}>{c}</button>
                     ))}
+                    {!(row.product.colors || []).length && <span className="text-xs text-red-600">اطلاعات رنگ ثبت نشده</span>}
                   </div>
                 </div>
               ))}

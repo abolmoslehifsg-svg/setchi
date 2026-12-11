@@ -19,13 +19,18 @@ interface CartContextType {
   addItem: (item: CartItem) => void;
   removeItem: (productId: string, size: string, color: string) => void;
   updateQuantity: (productId: string, size: string, color: string, quantity: number) => void;
+  updateVariant: (
+    productId: string,
+    oldSize: string,
+    oldColor: string,
+    next: { size?: string; color?: string }
+  ) => void;
   clearCart: () => void;
   totalItems: number;
   totalPrice: number;
 }
 
 const CartContext = createContext<CartContextType | null>(null);
-
 const STORAGE_KEY = "setchi_cart";
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -36,7 +41,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) setItems(JSON.parse(saved));
-    } catch {}
+    } catch {
+      /* ignore */
+    }
     setHydrated(true);
   }, []);
 
@@ -94,6 +101,35 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  const updateVariant = (
+    productId: string,
+    oldSize: string,
+    oldColor: string,
+    next: { size?: string; color?: string }
+  ) => {
+    setItems((prev) => {
+      const idx = prev.findIndex(
+        (i) => i.productId === productId && i.size === oldSize && i.color === oldColor
+      );
+      if (idx < 0) return prev;
+      const cur = prev[idx];
+      const size = next.size ?? cur.size;
+      const color = next.color ?? cur.color;
+      if (size === cur.size && color === cur.color) return prev;
+
+      const rest = prev.filter((_, i) => i !== idx);
+      const collision = rest.findIndex(
+        (i) => i.productId === productId && i.size === size && i.color === color
+      );
+      if (collision >= 0) {
+        return rest.map((i, j) =>
+          j === collision ? { ...i, quantity: i.quantity + cur.quantity } : i
+        );
+      }
+      return [...rest, { ...cur, size, color }];
+    });
+  };
+
   const clearCart = () => setItems([]);
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
@@ -106,6 +142,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addItem,
         removeItem,
         updateQuantity,
+        updateVariant,
         clearCart,
         totalItems,
         totalPrice,

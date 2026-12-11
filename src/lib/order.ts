@@ -73,6 +73,7 @@ export function telegramLink(): string | null {
 }
 
 const LOCAL_ORDERS_KEY = "setchi_local_orders_v1";
+const PENDING_KEY = "setchi_order_pending_v1";
 
 export type LocalOrderRecord = {
   code: string;
@@ -81,16 +82,57 @@ export type LocalOrderRecord = {
   lines: OrderLine[];
   total: number;
   channel: string;
+  status?: "prepared" | "confirmed" | "failed";
 };
 
+/** Upsert by code — never create a second record for the same order code. */
 export function saveLocalOrder(order: LocalOrderRecord): void {
   if (typeof window === "undefined") return;
   try {
     const raw = localStorage.getItem(LOCAL_ORDERS_KEY);
     const list: LocalOrderRecord[] = raw ? JSON.parse(raw) : [];
-    list.unshift(order);
+    const idx = list.findIndex((o) => o.code === order.code);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...order, at: Date.now() };
+    } else {
+      list.unshift(order);
+    }
     localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(list.slice(0, 50)));
   } catch {
     /* ignore */
+  }
+}
+
+export type PendingOrder = {
+  code: string;
+  message: string;
+  channel: string;
+  customer: Customer;
+  at: number;
+};
+
+export function setPendingOrder(p: PendingOrder | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!p) localStorage.removeItem(PENDING_KEY);
+    else localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getPendingOrder(): PendingOrder | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as PendingOrder;
+    if (Date.now() - (p.at || 0) > 2 * 60 * 60 * 1000) {
+      localStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    return p;
+  } catch {
+    return null;
   }
 }

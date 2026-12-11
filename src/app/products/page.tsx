@@ -22,9 +22,7 @@ export default function ProductsPage() {
   const { products: list } = useLiveCatalog();
   const { isProductFavorite, toggleProductFavorite } = useFavorites();
 
-  useEffect(() => {
-    setCats(getAllCategories());
-  }, []);
+  useEffect(() => { setCats(getAllCategories()); }, []);
 
   const colorOptions = useMemo(() => {
     const set = new Set<string>();
@@ -44,15 +42,12 @@ export default function ProductsPage() {
           p.tags?.some((t) => t.toLowerCase().includes(query))
       );
     }
-    if (color !== "all") {
-      out = out.filter((p) => p.colors?.some((c) => c.toLowerCase().includes(color.toLowerCase())));
-    }
+    if (color !== "all") out = out.filter((p) => p.colors?.some((c) => c.toLowerCase().includes(color.toLowerCase())));
     if (priceBand !== "all") {
       out = out.filter((p) => {
-        const price = p.price;
-        if (priceBand === "budget") return price < 5_000_000;
-        if (priceBand === "mid") return price >= 5_000_000 && price < 8_000_000;
-        return price >= 8_000_000;
+        if (priceBand === "budget") return p.price < 5_000_000;
+        if (priceBand === "mid") return p.price >= 5_000_000 && p.price < 8_000_000;
+        return p.price >= 8_000_000;
       });
     }
     const sorted = [...out];
@@ -68,63 +63,48 @@ export default function ProductsPage() {
   ];
 
   const clearExtra = () => {
+    setCategory("all");
     setQ("");
     setColor("all");
     setPriceBand("all");
     setSort("default");
   };
 
+  const hasFilters = category !== "all" || !!q || color !== "all" || priceBand !== "all" || sort !== "default";
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-16" dir="rtl">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">کاتالوگ محصولات</h1>
-          <p className="mt-2 text-[var(--secondary)]">جستجو، فیلتر و مرتب‌سازی برای پیدا کردن سریع‌تر</p>
+          <p className="mt-2 text-[var(--secondary)]">جستجو، فیلتر و مرتب‌سازی</p>
         </div>
         <Link href="/favorites/" className="text-sm text-link">علاقه‌مندی‌ها →</Link>
       </div>
 
       <div className="mb-4">
         <label htmlFor="product-search" className="sr-only">جستجوی محصول</label>
-        <input
-          id="product-search"
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="جستجو: نام، برند، برچسب…"
-          className="field w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm"
-        />
+        <input id="product-search" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder="جستجو: نام یا برچسب…"
+          className="field w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm" />
       </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-3 mb-3">
         {filters.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => setCategory(cat.id)}
-            aria-pressed={category === cat.id}
-            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-              category === cat.id
-                ? "bg-[var(--foreground)] text-[var(--background)]"
-                : "bg-[var(--muted)] hover:bg-[var(--border)]"
-            }`}
-          >
-            {cat.label}
-          </button>
+          <button key={cat.id} type="button" onClick={() => setCategory(cat.id)} aria-pressed={category === cat.id}
+            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium ${
+              category === cat.id ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--muted)]"
+            }`}>{cat.label}</button>
         ))}
       </div>
 
       <div className="mb-6 flex flex-wrap gap-2 items-center">
-        <label className="text-xs text-[var(--secondary)]">
-          رنگ
+        <label className="text-xs text-[var(--secondary)]">رنگ
           <select className="mr-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm" value={color} onChange={(e) => setColor(e.target.value)}>
-            {colorOptions.map((c) => (
-              <option key={c} value={c}>{c === "all" ? "همه رنگ‌ها" : c}</option>
-            ))}
+            {colorOptions.map((c) => <option key={c} value={c}>{c === "all" ? "همه رنگ‌ها" : c}</option>)}
           </select>
         </label>
-        <label className="text-xs text-[var(--secondary)]">
-          بودجه
+        <label className="text-xs text-[var(--secondary)]">بودجه
           <select className="mr-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm" value={priceBand} onChange={(e) => setPriceBand(e.target.value as typeof priceBand)}>
             <option value="all">همه قیمت‌ها</option>
             <option value="budget">کمتر از ۵ م</option>
@@ -132,8 +112,7 @@ export default function ProductsPage() {
             <option value="premium">۸ م به بالا</option>
           </select>
         </label>
-        <label className="text-xs text-[var(--secondary)]">
-          مرتب‌سازی
+        <label className="text-xs text-[var(--secondary)]">مرتب‌سازی
           <select className="mr-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-sm" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
             <option value="default">پیش‌فرض</option>
             <option value="price-asc">ارزان‌ترین</option>
@@ -141,16 +120,14 @@ export default function ProductsPage() {
             <option value="name">نام</option>
           </select>
         </label>
-        {(q || color !== "all" || priceBand !== "all" || sort !== "default") && (
-          <button type="button" onClick={clearExtra} className="text-xs text-link">پاک کردن فیلترها</button>
-        )}
+        {hasFilters && <button type="button" onClick={clearExtra} className="text-xs text-link">پاک کردن فیلترها</button>}
       </div>
 
       <p className="mb-6 text-sm text-[var(--secondary)]" aria-live="polite">{filtered.length} محصول</p>
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] p-12 text-center">
-          <p className="text-[var(--secondary)] mb-4">چیزی با این فیلتر پیدا نشد.</p>
+          <p className="text-[var(--secondary)] mb-4">چیزی پیدا نشد.</p>
           <button type="button" onClick={clearExtra} className="btn btn-outline px-5 py-2 text-sm">حذف فیلترها</button>
         </div>
       ) : (
@@ -165,11 +142,8 @@ export default function ProductsPage() {
                   <Image src={p.images[0]} alt={p.nameFa} fill className="object-cover outfit-image" sizes="(max-width: 640px) 50vw, 25vw" />
                 </div>
                 <div className="p-3">
-                  <h2 className="text-sm font-semibold line-clamp-2 group-hover:text-[var(--link)]">{p.nameFa}</h2>
+                  <h2 className="text-sm font-semibold line-clamp-2">{p.nameFa}</h2>
                   <p className="mt-1 text-sm font-medium">{formatPrice(p.price)}</p>
-                  {p.sizes?.length > 0 && (
-                    <p className="mt-1 text-[10px] text-[var(--secondary)]" dir="ltr">{p.sizes.slice(0, 5).join(" · ")}</p>
-                  )}
                 </div>
               </Link>
             </div>

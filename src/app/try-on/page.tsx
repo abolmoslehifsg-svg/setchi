@@ -5,15 +5,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatPrice, getAllProducts, products as seed } from "@/data/products";
-import { outfits } from "@/data/outfits";
 import { Product } from "@/types";
 import { useCart } from "@/context/CartContext";
+
+type PickRow = { product: Product; size: string; color: string };
 
 export default function TryOnPage() {
   const [list, setList] = useState<Product[]>(seed);
   const { addItem } = useCart();
   const router = useRouter();
   const [msg, setMsg] = useState("");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [picks, setPicks] = useState<PickRow[]>([]);
 
   useEffect(() => {
     setList(getAllProducts());
@@ -33,37 +36,48 @@ export default function TryOnPage() {
   const [outerIdx, setOuterIdx] = useState(0);
   const [showOuter, setShowOuter] = useState(true);
 
-  const selected: { role: string; product: Product }[] = [];
-  if (showOuter && outer[outerIdx]) selected.push({ role: "رویه", product: outer[outerIdx] });
-  if (tops[topIdx]) selected.push({ role: "بالا", product: tops[topIdx] });
-  if (bottoms[bottomIdx]) selected.push({ role: "پایین", product: bottoms[bottomIdx] });
-  if (shoes[shoeIdx]) selected.push({ role: "کفش", product: shoes[shoeIdx] });
+  const selected: Product[] = [];
+  if (showOuter && outer[outerIdx]) selected.push(outer[outerIdx]);
+  if (tops[topIdx]) selected.push(tops[topIdx]);
+  if (bottoms[bottomIdx]) selected.push(bottoms[bottomIdx]);
+  if (shoes[shoeIdx]) selected.push(shoes[shoeIdx]);
 
-  const total = selected.reduce((s, i) => s + i.product.price, 0);
-  const layerImages = selected.map((s) => s.product.images[0]).filter(Boolean) as string[];
-  const heroImage = layerImages[0] || outfits[1]?.image || tops[0]?.images[0];
+  const total = selected.reduce((s, p) => s + p.price, 0);
   const cycle = (len: number, idx: number, dir: 1 | -1) => (len ? (idx + dir + len) % len : 0);
 
-  const addComboToCart = () => {
+  const openPanel = () => {
     if (!selected.length) {
       setMsg("ابتدا قطعات را انتخاب کن.");
       return;
     }
-    for (const row of selected) {
+    setPicks(selected.map((p) => ({ product: p, size: "", color: "" })));
+    setPanelOpen(true);
+    setMsg("");
+  };
+
+  const canConfirm = picks.every((r) => r.size && r.color);
+
+  const confirmAdd = () => {
+    if (!canConfirm) {
+      setMsg("برای هر قطعه سایز و رنگ را انتخاب کن.");
+      return;
+    }
+    for (const row of picks) {
       const p = row.product;
       addItem({
         productId: p.id,
         nameFa: p.nameFa,
         price: p.price,
         image: p.images[0],
-        size: p.sizes[0] || "M",
-        color: p.colors[0] || "Black",
+        size: row.size,
+        color: row.color,
         quantity: 1,
         source: { kind: "outfit", id: "try-on", title: "سازنده ترکیب لباس" },
       });
     }
-    setMsg(`${selected.length} قطعه به سبد اضافه شد.`);
-    setTimeout(() => router.push("/cart/"), 400);
+    setPanelOpen(false);
+    setMsg(`${picks.length} قطعه با سایز/رنگ انتخابی به سبد اضافه شد.`);
+    setTimeout(() => router.push("/cart/"), 500);
   };
 
   const Slot = ({
@@ -105,15 +119,24 @@ export default function TryOnPage() {
           <p className="text-xs font-medium tracking-widest text-[var(--accent)] uppercase mb-2">تجربی</p>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">سازنده ترکیب لباس</h1>
           <p className="mt-3 text-[var(--secondary)] leading-relaxed">
-            قطعات را کنار هم ببین و یکجا به سبد اضافه کن. این شبیه‌سازی واقعی لباس روی بدن نیست.
+            قبل از افزودن به سبد، سایز و رنگ هر قطعه را خودت انتخاب می‌کنی.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
           <div className="lg:col-span-7">
-            <div className="relative aspect-[3/4] max-w-md mx-auto rounded-2xl overflow-hidden bg-[var(--muted)] border border-[var(--border)]">
-              {heroImage && (
-                <Image src={heroImage} alt="ترکیب انتخابی" fill className="object-cover" sizes="(max-width:1024px) 100vw, 50vw" />
+            <p className="text-sm font-medium mb-3">قطعات انتخاب‌شده</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {selected.map((p) => (
+                <div key={p.id} className="rounded-xl border border-[var(--border)] overflow-hidden bg-[var(--card)]">
+                  <div className="relative aspect-[3/4] bg-[var(--muted)]">
+                    <Image src={p.images[0]} alt={p.nameFa} fill className="object-cover" sizes="160px" />
+                  </div>
+                  <p className="p-2 text-xs font-medium line-clamp-2">{p.nameFa}</p>
+                </div>
+              ))}
+              {!selected.length && (
+                <p className="col-span-full text-sm text-[var(--secondary)]">هنوز قطعه‌ای انتخاب نشده.</p>
               )}
             </div>
           </div>
@@ -133,11 +156,8 @@ export default function TryOnPage() {
                 <span>جمع تقریبی</span>
                 <span className="font-bold">{formatPrice(total)}</span>
               </div>
-              <p className="text-[11px] text-[var(--secondary)] mb-3">
-                سایز/رنگ پیش‌فرض هر محصول اضافه می‌شود؛ در سبد می‌توانی عوض کنی.
-              </p>
-              <button type="button" onClick={addComboToCart} className="w-full rounded-full bg-[var(--foreground)] py-3 text-sm text-[var(--background)]">
-                افزودن ترکیب به سبد
+              <button type="button" onClick={openPanel} className="w-full rounded-full bg-[var(--foreground)] py-3 text-sm text-[var(--background)]">
+                انتخاب سایز/رنگ و افزودن به سبد
               </button>
               <div className="mt-2 min-h-[1.25rem] text-xs text-[var(--secondary)]" role="status" aria-live="polite">{msg}</div>
               <Link href="/cart/" className="mt-2 block text-center text-sm text-link">رفتن به سبد</Link>
@@ -145,6 +165,45 @@ export default function TryOnPage() {
           </div>
         </div>
       </div>
+
+      {panelOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--background)] border border-[var(--border)] p-5 shadow-xl">
+            <h2 className="text-lg font-bold mb-4">سایز و رنگ هر قطعه</h2>
+            <div className="space-y-5">
+              {picks.map((row, i) => (
+                <div key={row.product.id} className="rounded-xl border border-[var(--border)] p-3">
+                  <p className="text-sm font-medium mb-2">{row.product.nameFa}</p>
+                  <label className="block text-xs text-[var(--secondary)] mb-1">سایز</label>
+                  <div className="flex flex-wrap gap-1.5 mb-3" dir="ltr">
+                    {(row.product.sizes.length ? row.product.sizes : ["M"]).map((s) => (
+                      <button key={s} type="button"
+                        onClick={() => setPicks((prev) => prev.map((r, j) => (j === i ? { ...r, size: s } : r)))}
+                        className={`min-w-9 h-9 px-2 rounded-lg border text-xs ${
+                          row.size === s ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent" : "border-[var(--border)]"
+                        }`}>{s}</button>
+                    ))}
+                  </div>
+                  <label className="block text-xs text-[var(--secondary)] mb-1">رنگ</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(row.product.colors.length ? row.product.colors : ["Black"]).map((c) => (
+                      <button key={c} type="button"
+                        onClick={() => setPicks((prev) => prev.map((r, j) => (j === i ? { ...r, color: c } : r)))}
+                        className={`rounded-full px-3 py-1 text-xs border ${
+                          row.color === c ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent" : "border-[var(--border)]"
+                        }`}>{c}</button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setPanelOpen(false)} className="btn btn-ghost px-5 py-2.5 text-sm">انصراف</button>
+              <button type="button" onClick={confirmAdd} disabled={!canConfirm} className="btn btn-cta px-5 py-2.5 text-sm disabled:opacity-50">تأیید و افزودن به سبد</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

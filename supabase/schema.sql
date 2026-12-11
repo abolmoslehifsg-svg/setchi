@@ -14,6 +14,7 @@ create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   role public.user_role not null default 'customer',
   display_name text, phone text, avatar_url text,
+  is_banned boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -32,7 +33,7 @@ create table public.sellers (
   shop_name text not null, slug text unique not null, description text,
   logo_url text, banner_url text, phone text, city text,
   status public.seller_status not null default 'pending',
-  commission_pct numeric(5,2) not null default 15,
+  commission_pct numeric(5,2) not null default 15 check (commission_pct >= 0 and commission_pct <= 100),
   payout_info jsonb default '{}'::jsonb, legal_info jsonb default '{}'::jsonb,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );

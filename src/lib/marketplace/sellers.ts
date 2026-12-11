@@ -29,7 +29,13 @@ export async function registerSeller(input: {
     .select("*")
     .single();
   if (error) throw error;
-  await sb.from("profiles").update({ role: "seller" }).eq("id", input.ownerId);
+
+  const { error: roleErr } = await sb.rpc("claim_seller_role");
+  if (roleErr) {
+    throw new Error(
+      `فروشگاه ثبت شد اما نقش پروفایل به‌روز نشد: ${roleErr.message}`
+    );
+  }
   return data as Seller;
 }
 
@@ -38,6 +44,10 @@ export async function getMySeller(): Promise<Seller | null> {
   if (!sb) return null;
   const { data: user } = await sb.auth.getUser();
   if (!user.user) return null;
-  const { data } = await sb.from("sellers").select("*").eq("owner_id", user.user.id).maybeSingle();
+  const { data } = await sb
+    .from("sellers")
+    .select("*")
+    .eq("owner_id", user.user.id)
+    .maybeSingle();
   return data as Seller | null;
 }

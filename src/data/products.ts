@@ -192,7 +192,7 @@ export function getAllProducts(includeDrafts = false): LiveProduct[] {
   return includeDrafts ? list : list.filter((p) => p.status !== "draft");
 }
 
-export function isOrderable(p: LiveProduct): boolean {
+export function isOrderable(p: Pick<LiveProduct, "status" | "stock" | "inStock">): boolean {
   return p.status !== "draft" && p.status !== "closed" && p.stock !== 0 && p.inStock !== false;
 }
 

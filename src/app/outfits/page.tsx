@@ -203,6 +203,41 @@ export default function OutfitsPage() {
         </div>
       </div>
 
+      {(occasion !== "all" || season !== "all" || style !== "all" || fit !== "all" || color !== "all" || budget !== "all") && (
+        <div className="mb-6 flex flex-wrap gap-2" aria-label="فیلترهای فعال">
+          {occasion !== "all" && (
+            <button type="button" onClick={() => setOccasion("all")} className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs border border-[var(--border)]">
+              موقعیت: {occasionOptions.find((o) => o.value === occasion)?.label} ×
+            </button>
+          )}
+          {season !== "all" && (
+            <button type="button" onClick={() => setSeason("all")} className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs border border-[var(--border)]">
+              فصل: {seasonOptions.find((o) => o.value === season)?.label} ×
+            </button>
+          )}
+          {style !== "all" && (
+            <button type="button" onClick={() => setStyle("all")} className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs border border-[var(--border)]">
+              سبک: {styleOptions.find((o) => o.value === style)?.label} ×
+            </button>
+          )}
+          {fit !== "all" && (
+            <button type="button" onClick={() => setFit("all")} className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs border border-[var(--border)]">
+              فرم: {fitOptions.find((o) => o.value === fit)?.label} ×
+            </button>
+          )}
+          {color !== "all" && (
+            <button type="button" onClick={() => setColor("all")} className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs border border-[var(--border)]">
+              رنگ: {colorOptions.find((o) => o.value === color)?.label || color} ×
+            </button>
+          )}
+          {budget !== "all" && (
+            <button type="button" onClick={() => setBudget("all")} className="rounded-full bg-[var(--muted)] px-3 py-1 text-xs border border-[var(--border)]">
+              بودجه: {budgetOptions.find((o) => o.value === budget)?.label} ×
+            </button>
+          )}
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--muted)]/40 px-6 py-16 text-center">
           <p className="font-medium mb-2">با این فیلتر چیزی پیدا نشد</p>

@@ -1,68 +1,56 @@
 # SETCHI (ستچی)
 
-پلتفرم استایل‌دهی مردانه — AI-assisted men's fashion & outfit recommendation.
+پلتفرم استایل‌دهی مردانه — کمد هوشمند، گالری استایل، پیشنهاد ترکیب و مسیر سفارش.
 
-## Phase 1 Features
+## قابلیت‌های فعلی
 
-- **Homepage** — Hero, featured outfits, how it works, categories, brand intro
-- **Outfit Discovery** — Filterable gallery by style, occasion, color, budget
-- **Outfit Detail** — Full breakdown of clothing items + related looks
-- **Style Assistant** — Multi-step preference form with real recommendation engine
-- **Product Catalog** — Basic product listing and detail pages
-- **RTL Persian UI** — Full right-to-left support with Vazirmatn font
-- **Responsive** — Mobile-first design
+- صفحه اصلی با مسیر کمد‌محور
+- گالری استایل با فیلتر و چیپ‌های فعال
+- کمد لباس (IndexedDB) و TodayStyle متصل به کمد
+- کاتالوگ محصول، جزئیات، Try-on با انتخاب سایز/رنگ واقعی
+- سبد خرید با ویرایش variant، Pending پایدار، upsert سفارش محلی
+- احراز هویت کاربر/ادمین سمت کلاینت (موقت تا Supabase)
+- CMS شبیه وردپرس (localStorage)
+- اسکلت Seller Center و schema/RLS برای Marketplace
 
-## Tech Stack
+## استک
 
-- Next.js (App Router)
-- TypeScript
-- Tailwind CSS v4
-- Static data layer (ready for Supabase / DB)
+- Next.js 15 (App Router) · Static export برای GitHub Pages
+- React 19 · TypeScript · Tailwind CSS 3
+- Supabase client آماده؛ Auth واقعی پس از تنظیم env
 
-## Getting Started
+## اجرا
 
 ```bash
-cd setchi
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Build استاتیک:
 
-## Project Structure
-
-```
-src/
-  app/                 # Routes (home, outfits, style-assistant, products)
-  components/          # Header, Footer, OutfitCard, ...
-  data/                # products.ts, outfits.ts
-  lib/                 # recommend.ts (scoring engine)
-  types/               # Shared TypeScript types
+```bash
+npm run build
 ```
 
-## Recommendation Engine
+## ساختار
 
-The style assistant collects preferences and scores every outfit using:
+```
+src/app/           # مسیرها
+src/components/    # UI
+src/context/       # Cart / Favorites / Wardrobe
+src/data/          # seed محصولات و استایل‌ها
+src/lib/           # منطق، CMS، order، marketplace
+src/modules/       # کمیسیون / سفارش / پرداخت (اسکلت)
+supabase/          # schema.sql · rls.sql
+```
 
-- Style match weight
-- Occasion match
-- Color preference
-- Budget range
-- Diversity selection
+## امنیت
 
-No fake AI — results are deterministic based on user input + curated outfit data.
+- رمز ادمین در مخزن نیست؛ فقط localStorage محلی
+- برای تولید: Supabase Auth + RLS الزامی است
 
-## Next Phases
+## قدم بعدی
 
-- Auth (Supabase)
-- Favorites & user profiles
-- Admin dashboard
-- Real AI / image generation APIs
-- E-commerce checkout
-
-## Brand
-
-- Background: `#F5F4F0`
-- Text: `#171717`
-- Accent: `#C45C26` (warm terracotta)
-- Aesthetic: Premium streetwear, editorial, minimal
+1. اتصال Supabase Auth و RLS
+2. موجودی سطح variant (سایز × رنگ)
+3. تکمیل Seller Center و سفارش چندفروشنده

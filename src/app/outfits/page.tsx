@@ -60,6 +60,41 @@ const budgetOptions = [
   { value: "premium", label: "پریمیوم (۸ م به بالا)" },
 ];
 
+function FilterRow({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <p className="mb-1.5 text-[11px] font-medium text-[var(--secondary)]">{label}</p>
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={value === o.value}
+            onClick={() => onChange(o.value)}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              value === o.value
+                ? "bg-[var(--foreground)] text-[var(--background)]"
+                : "bg-[var(--muted)] hover:bg-[var(--border)]"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function OutfitsPage() {
   const [list, setList] = useState<Outfit[]>([]);
   const [style, setStyle] = useState<FashionStyle | "all">("all");
@@ -68,6 +103,7 @@ export default function OutfitsPage() {
   const [fit, setFit] = useState<FitPreference | "all">("all");
   const [color, setColor] = useState("all");
   const [budget, setBudget] = useState("all");
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     const sync = () => setList(loadOutfits());
@@ -110,6 +146,8 @@ export default function OutfitsPage() {
     });
   }, [list, style, occasion, season, fit, color, budget]);
 
+  const activeExtra = fit !== "all" || color !== "all" || budget !== "all" || style !== "all";
+
   const reset = () => {
     setStyle("all");
     setOccasion("all");
@@ -120,13 +158,11 @@ export default function OutfitsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-16" dir="rtl">
       <div className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">گالری استایل‌ها</h1>
-          <p className="mt-2 text-[var(--secondary)]">
-            فیلتر کن تا دقیقاً همان چیزی که لازم داری را ببینی
-          </p>
+          <p className="mt-2 text-[var(--secondary)]">الهام بگیر؛ بعد با کمد یا خرید تکمیل کن</p>
         </div>
         <Link href="/#today-style" className="text-sm text-link font-medium shrink-0">
           استایل امروز من ←
@@ -137,36 +173,43 @@ export default function OutfitsPage() {
         <div className="space-y-3">
           <FilterRow label="موقعیت" options={occasionOptions} value={occasion} onChange={(v) => setOccasion(v as Occasion | "all")} />
           <FilterRow label="فصل" options={seasonOptions} value={season} onChange={(v) => setSeason(v as Season | "all")} />
-          <FilterRow label="استایل" options={styleOptions} value={style} onChange={(v) => setStyle(v as FashionStyle | "all")} />
-          <FilterRow label="فرم لباس" options={fitOptions} value={fit} onChange={(v) => setFit(v as FitPreference | "all")} />
-          <FilterRow label="رنگ" options={colorOptions} value={color} onChange={setColor} />
-          <FilterRow label="بودجه" options={budgetOptions} value={budget} onChange={setBudget} />
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              className="text-xs font-medium text-link"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((o) => !o)}
+            >
+              {moreOpen ? "بستن فیلترهای بیشتر" : "فیلترهای بیشتر (سبک، فرم، رنگ، بودجه)"}
+              {activeExtra && !moreOpen ? " · فعال" : ""}
+            </button>
+            {(occasion !== "all" || season !== "all" || activeExtra) && (
+              <button type="button" onClick={reset} className="text-xs text-[var(--secondary)] hover:text-[var(--foreground)]">
+                پاک کردن همه
+              </button>
+            )}
+            <span className="mr-auto text-xs text-[var(--secondary)]" aria-live="polite">
+              {filtered.length.toLocaleString("fa-IR")} استایل
+            </span>
+          </div>
+          {moreOpen && (
+            <div className="space-y-3 border-t border-[var(--border)] pt-3">
+              <FilterRow label="استایل" options={styleOptions} value={style} onChange={(v) => setStyle(v as FashionStyle | "all")} />
+              <FilterRow label="فرم لباس" options={fitOptions} value={fit} onChange={(v) => setFit(v as FitPreference | "all")} />
+              <FilterRow label="رنگ" options={colorOptions} value={color} onChange={setColor} />
+              <FilterRow label="بودجه" options={budgetOptions} value={budget} onChange={setBudget} />
+            </div>
+          )}
         </div>
-      </div>
-
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <p className="text-sm text-[var(--secondary)]">
-          {filtered.length.toLocaleString("fa-IR")} استایل
-          {occasion !== "all" && <span> · {OCCASION_LABEL_FA[occasion as Occasion]}</span>}
-        </p>
-        <button type="button" onClick={reset} className="text-xs text-[var(--secondary)] hover:text-[var(--foreground)]">
-          پاک کردن فیلترها
-        </button>
       </div>
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--muted)]/40 px-6 py-16 text-center">
           <p className="font-medium mb-2">با این فیلتر چیزی پیدا نشد</p>
-          <p className="text-sm text-[var(--secondary)] mb-6">
-            فیلتر را ساده‌تر کن یا از مسیر سریع «استایل امروز» استفاده کن.
-          </p>
+          <p className="text-sm text-[var(--secondary)] mb-6">فیلتر را ساده‌تر کن یا از مسیر سریع استفاده کن.</p>
           <div className="flex flex-wrap justify-center gap-3">
-            <button type="button" onClick={reset} className="btn btn-outline px-5 py-2.5 text-sm">
-              نمایش همه
-            </button>
-            <Link href="/#today-style" className="btn btn-cta px-5 py-2.5 text-sm">
-              استایل امروز من
-            </Link>
+            <button type="button" onClick={reset} className="btn btn-outline px-5 py-2.5 text-sm">نمایش همه</button>
+            <Link href="/#today-style" className="btn btn-cta px-5 py-2.5 text-sm">استایل امروز من</Link>
           </div>
         </div>
       ) : (
@@ -176,40 +219,6 @@ export default function OutfitsPage() {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function FilterRow({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div>
-      <p className="mb-1.5 text-[11px] font-medium text-[var(--secondary)]">{label}</p>
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            onClick={() => onChange(o.value)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-              value === o.value
-                ? "bg-[var(--foreground)] text-[var(--background)]"
-                : "bg-[var(--muted)] hover:bg-[var(--border)]"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

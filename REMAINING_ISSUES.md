@@ -1,0 +1,70 @@
+# Update — Phase 9 (status of every earlier item)
+
+Phase status: **implemented but unverified** (no real Supabase access).
+
+| # | Item | Real status now |
+|---|---|---|
+| 1 | No Supabase staging run (Auth, PostgREST embedded select, redirect URL, RLS with real JWT, migrations on fresh/legacy DB, pg_cron, 15-step checkout) | **OPEN, critical.** Runbook in `SETUP-FA.md` §Phase 9. Nothing was run here. |
+| 2 | No payment | OPEN, critical (unchanged). |
+| 3 | Admin authorisation browser-only | OPEN, critical. Recommended path: Supabase Auth + RLS/RPC (BUG_REVIEW comparison). Local admin is demo-only (banner exists). |
+| 4 | Other pages use the local sample catalog | OPEN, high. |
+| 5 | Stock counters readable by customers | **CLOSED in code/SQL tests** (20261219 view). Not verified through real PostgREST. |
+| 6 | No order history / saved addresses | OPEN, medium. |
+| 7 | External Unsplash images, no storage | OPEN, medium. |
+| 8 | WhatsApp/Telegram flow only for DB lines in database mode | OPEN, low/decision. |
+| 9 | No password reset / change e-mail | OPEN, medium. |
+| 10 | Browser E2E, `knip` blocked by environment | OPEN. |
+| 11 | pg_cron on a real project | OPEN (unverified); fallback: scheduled Edge Function calling `run_expire_pending_orders()`. |
+| 12 | Refunds/returns, seller center UI, review-state attempts without resolution | OPEN (unchanged, see earlier lists). |
+| 13 | Supabase linter will flag the intentional security-definer view `storefront_stock` | New, documented, accepted. |
+| 14 | Catalog uses 2 requests (products + stock view); the two can be momentarily inconsistent | New, low; stock is advisory, `create_order` decides. |
+| 15 | `npm audit`: PostCSS in `next` (now rated high), fix needs next@16 | OPEN, out of scope. |
+
+Earlier lists (rounds 1–8) below are kept for history; where they contradict this table, this table wins.
+
+# Update — Phase 8
+
+Closed or reduced: former A2 (storefront not connected) is **implemented but unverified against a real Supabase project**; Users & Auth now use Supabase Auth.
+
+New / still open after Phase 8 (priority order):
+1. **No Supabase staging run.** Unverified against real PostgREST/Auth: the embedded select (`seller:sellers!inner(...)` + filter `seller.status`), inventory embed shape (object vs array is handled), e-mail confirmation + redirect URL (must be listed under Auth → URL configuration), rate limits, cookie/session behaviour on the real domain. Run the checklist in `SETUP-FA.md` §Phase 8 before any release decision. Critical.
+2. **No payment**: orders stay `pending_payment` and expire. Critical (unchanged).
+3. **Admin authorisation is browser-only** (unchanged). Critical.
+4. **Other storefront pages still use the local sample catalog** (outfits, favorites, try-on, style assistant, recommendations, wardrobe). In database mode their products are not DB variants. High.
+5. **Stock exposure**: customers can read `quantity`/`reserved` of active variants. Add a view/RPC returning only `available`. Medium.
+6. **No "my orders" / order history page**; status is read once on the success screen. No saved addresses (`addresses` table unused by the UI). Medium.
+7. **Sample images are external Unsplash URLs**; no image upload/storage. Medium.
+8. WhatsApp/Telegram flow in database mode only works for lines that exist in the database catalog. Low/decision.
+9. Password reset / change e-mail flows are not built. Medium.
+10. Browser E2E, `knip`: still blocked by the environment (ask by name to retry).
+
+
+# REMAINING_ISSUES (priority order)
+
+## A. Mandatory for an online-commerce release — all still OPEN
+1. **Admin authorisation is browser-only** (`src/lib/admin-auth.ts`, `src/app/admin/layout.tsx`): editing localStorage grants admin UI. Needs a server runtime (or Supabase Auth + RLS-only admin, with the admin UI talking to the DB) — architectural; static export cannot enforce it. Critical.
+2. **Storefront is not connected to the database**: catalog, users and cart are local. Online checkout cannot work until products carry `product_variants.id` and customers sign in with Supabase Auth. Critical.
+3. **No payment provider**: needs a provider account, server-side initiation (creates `payment_attempts` via `record_payment_attempt`), an HTTPS callback endpoint (Supabase Edge Function wrapping `settlePayment`) and a `PaymentStore` over the service-role client. Critical if online payment is in scope.
+4. **No real-Supabase validation and no concurrency tests.** Critical.
+5. **pg_cron scheduling unverified on a real project** (extension must be enabled; see MIGRATION_GUIDE). High.
+6. **Returns / refunds / paid-order cancellation not implemented**; no refund or settlement journals are posted (`post_journal` is ready). High.
+7. **Seller Center UI is mostly placeholder** (RPCs exist and are tested). High.
+
+## B. Conditional / decisions needed
+- Category-based commission: confirm the business rule (DB currently snapshots `sellers.commission_pct`).
+- Server-side cart persistence; guest-to-user merge.
+- `next@16` upgrade to clear the PostCSS advisories (breaking).
+- Browser E2E (Playwright) and `npx knip`: both blocked by the environment; ask for them by name to retry.
+
+## C. Optional
+- Notifications on order events; PBKDF2 benchmark on low-end phones.
+
+
+# Update — round 6
+Closed: idempotency race (verified on real PostgreSQL), untrusted-callback finalisation, expired-but-unswept payment.
+Still open and **blocking release**:
+1. No real Supabase/PostgREST validation (auth role/JWT behaviour, pooler) — not tested.
+2. No real payment provider and no callback endpoint; `authoritativeFailure` must be set per provider only after reading its inquiry API.
+3. `review` attempts (money received, order not completed) have **no refund/resolution workflow** — they are only flagged (`reconcile_ledger`). A customer could be charged for an expired order until someone acts. High.
+4. All items of the previous list (admin auth, storefront↔DB, seller UI, returns/refunds, pg_cron verification) remain open.
+5. Callback endpoint authentication/rate limiting is not designed yet (settlement triggers a provider call per request).

@@ -1,0 +1,129 @@
+# Phase 9 — findings
+
+## P1 (fixed) — stock counters readable by customers
+`inventory_read` let anon/customers select `quantity` and `reserved` of every active variant (Phase 8 only restricted *which* rows). Fixed by migration 20261219: customers read only `available` through `storefront_stock`; the table is owner/admin-only. Evidence: 8 SQL tests (PGlite, simulated roles via `set role` + `request.jwt.claim.sub`) — NOT real PostgREST/JWT.
+
+## RLS security report (PGlite roles; real-JWT verification pending)
+| Actor | Proven by test (local) | Real Supabase |
+|---|---|---|
+| anon | no `inventory` privilege; sees only active/approved catalog; no orders/profiles | not run |
+| customer | reads `available` only; cannot write catalog/inventory/orders directly; only own orders/profile; no role escalation (`profiles` role not writable) | not run |
+| seller | own shop's products/inventory only; may edit own `quantity`, not `reserved` | not run |
+| admin | all inventory with counters | not run |
+Earlier suites (rls 30, commerce 74) re-run green after the `rls.sql` change.
+
+## Admin panel — security architecture comparison (decision document; admin NOT rebuilt)
+Today: `src/lib/admin-auth.ts` keeps accounts/sessions in localStorage → **not a security boundary** (the UI says so). It must never be called authentication.
+
+| | Option 1: Supabase Auth + RLS + role-checking RPCs | Option 2: Edge Functions with server-side authorisation |
+|---|---|---|
+| How | Admin signs in with Supabase Auth; `profiles.role='admin'` checked by `is_admin()` in RLS and SECURITY DEFINER RPCs | Browser calls functions with the user's JWT; the function verifies role and uses `service_role` server-side |
+| Pros | No extra server; works with static export; policies already exist and are tested; least privilege per table; cheap | Can hold secrets (payment provider, SMS), do multi-system work, rate-limit, audit centrally |
+| Limits | Logic must fit SQL/RPC; no secrets; hard to call third parties | More code, deploy pipeline, cold starts, `service_role` blast radius if a function is buggy |
+| Cost/complexity | Low–medium (admin pages move from localStorage to PostgREST/RPC calls) | Medium–high (new runtime, secrets, monitoring) |
+| Static-export fit | Full (client talks to Supabase directly) | Full (functions are external endpoints) |
+| Security level | High if RLS/RPC are correct (needs real-JWT verification) | High, but only as good as each function's checks |
+| Page changes | `admin/login` → Supabase Auth + role check; each admin page → table/RPC calls; remove local stores for real data | Same plus an API layer per operation |
+**Recommendation:** Option 1 for admin CRUD/moderation/seller approval (reuse existing RLS + `is_admin()` RPCs, add admin RPCs where a table policy is too broad), and Option 2 only for what needs secrets or callbacks (payment initiation/callback, notifications). Until then local admin must stay clearly labelled demo-only (existing banner) and must not be deployed as a real admin.
+
+# Phase 8 — storefront ↔ Supabase
+
+## Data truth vs display-only (database mode)
+| Database truth (never overridden locally) | Display only |
+|---|---|
+| which products exist/are visible (RLS + `status='active'` + approved seller) | titles, descriptions, tags, image URLs, category label, shop name |
+| variant ids, size/colour, **price (IRR→toman once)**, sellable stock (`quantity − reserved`) | the "from" price on cards, the price snapshot stored in a cart line |
+| order totals, shipping, code, status (`create_order` response / `orders` row) | the cart's own totals (approximate) |
+
+## Findings (all reproduced by a test first, then fixed)
+1. **P1** Success screen unreachable after an online order (`clearCart` → empty-cart branch). Fixed.
+2. **P2** Double-click guard was state-only → 3 parallel requests. Fixed with a ref guard (the idempotency key already prevented duplicate orders).
+3. **P1 (RLS)** `product_variants_read` / `inventory_read` exposed deactivated variants of active products. Corrective migration 20261218 + `rls.sql`.
+4. **P1** `updateVariant` kept a stale `variantId` for another size/colour (would have ordered the wrong variant). Fixed.
+5. **P2** Cart ordered with the stored `variantId`/price. Now resolved from the live catalog each time.
+6. **P2** `LiveProductPrice` keeps its first price in state, so it can not show per-variant prices; database products use a plain price element.
+7. **P2** Supabase hides "already registered" (user with empty `identities`) when e-mail confirmation is on → handled; `signOut` could leave the session after a network error → `scope:"local"`.
+
+## Security review (Part 6)
+- `service_role`: not in `src/` or `out/` (grep). Browser uses the anon key only.
+- Role: only `profiles.role`; sign-up metadata carries a display name only; a forged localStorage demo session is ignored when Supabase is configured (tested).
+- Customers can not write products/variants/inventory/orders (tested under role `authenticated`), can not read private seller columns (`phone`, `payout_info`, `legal_info`), and orders exist only through `create_order` (server price; forged `price` fields in the payload are ignored — tested).
+- **Accepted trade-off:** `inventory.quantity` and `reserved` of active variants are readable by customers (needed for stock display). This reveals reservation activity. A stock view/RPC returning only `available` would remove it (see REMAINING_ISSUES).
+
+## Known gaps
+Admin auth is still browser-only; payments are not implemented; outfits / favorites / try-on / wardrobe / style assistant still read the local sample catalog (items added from there have no `variantId` and are not orderable online — the cart says so).
+
+
+# BUG_REVIEW — round 5
+
+Legend: CONFIRMED (reproduced in source and fixed) · ALREADY-OK (previous fix verified by tests run this round) · OPEN · FALSE-POSITIVE · LIMITATION
+
+## Previously fixed items (re-verified by running the full test suite, 317 tests, not by trusting old reports)
+| ID | Result | Evidence |
+|---|---|---|
+| A1 snapshots | ALREADY-OK | `src/lib/order-flow.test.ts` |
+| A2 mobile | ALREADY-OK, **changed**: heuristics removed (they rejected valid numbers) | `phone.test.ts`, SQL tests |
+| A3 no `totalPrice` | ALREADY-OK | `cart-stock.test.tsx` |
+| A4 MAX_LINE_QUANTITY=10 | ALREADY-OK | same |
+| A5 invalid stock | ALREADY-OK for catalog; **cart side was missing** (4.3) | |
+| A6 Crockford codes | ALREADY-OK (50k draws, no collision) | `order-flow.test.ts` |
+| B IRR/toman | ALREADY-OK | `money`, SQL bigint tests |
+| D1 no direct seller insert | ALREADY-OK | `rls.test.ts` |
+| D4 reservation/cancel/expire/confirm | ALREADY-OK on PGlite (sequential) | `commerce.test.ts` |
+| CSV, seller RPCs, server-side order | ALREADY-OK | tests |
+
+## Reported items
+| Item | Classification | Status |
+|---|---|---|
+| 4.1 confirmSent legacy fallback | CONFIRMED bug | fixed + 6 tests |
+| 4.2 DB mobile validation | CONFIRMED gap | fixed + 28 SQL tests |
+| 4.3 stock in CartContext | CONFIRMED bug | fixed + 8 tests |
+| 5.1 no scheduler | CONFIRMED | migration + log + tests; **not verified on real Supabase** |
+| 5.2 UI does not call create_order | CONFIRMED | client + button added; **blocked end-to-end** because the storefront catalog is local (no DB variant uuids) and storefront login is local (`user-auth`), not Supabase Auth |
+| 5.3 no gateway | CONFIRMED | interface + verification logic + SQL attempt table; **no provider, no HTTP callback endpoint** (static export has no server). Unconfigured. |
+| 5.4 real Supabase validation | LIMITATION | no credentials; not run |
+| 5.5 concurrency | LIMITATION | not run; PGlite is single-connection. Locks/`skip locked`/unique keys exist but are unproven under concurrency |
+| 6 admin on localStorage | CONFIRMED architectural | NOT fixed (needs a server runtime; Next static export has none). Demo banner added |
+| 7 Seller Center UI placeholder | CONFIRMED | NOT done |
+| 8.1 returns/refunds | CONFIRMED gap | NOT done |
+| 8.2 ledger | CONFIRMED gap | payment journal + immutability + reconcile done; refund/settlement journals not posted by any flow |
+| 8.3 category commission | UNCONFIRMED requirement | not implemented: DB uses `sellers.commission_pct` snapshot; `config.ts` says "category_based_snapshot". Owner must decide |
+| 9 cart persistence | CONFIRMED gap | NOT done |
+| 10 formatPrice | CONFIRMED (number only) | fixed |
+| 11 CMS basePath | CONFIRMED | fixed + 22 tests |
+| 12 PBKDF2 on main thread | **FALSE-POSITIVE (by code reading)**: `password.ts` uses async `crypto.subtle.deriveBits`, executed off the main thread by the browser. Not benchmarked on a low-end device | no change |
+| knip | not run — blocked by the environment's safety check | |
+| npm audit | 2 findings (1 high, 1 moderate), both PostCSS inside `next`; fix = `next@16` (breaking) | not applied |
+| Browser E2E | not added — installing `@playwright/test` was blocked by the safety check | |
+
+
+# Round 6
+| Item | Classification | Evidence / result |
+|---|---|---|
+| create_order idempotency race | **CONFIRMED** (real PG: unique violation for losers, 2/8 tests failed before fix) | fixed with advisory xact lock; 14/14 real-PG tests, 3 repeated runs |
+| settlePayment finalises on browser claim | **CONFIRMED** (code: `nok/cancelled` -> `settleAttempt` without `verify`) | fixed: only provider decides; non-authoritative failure -> pending |
+| callback origin | The endpoint that would receive callbacks does NOT exist yet (static export, no Edge Function). Trigger sources are untrusted by design now: the request has no verdict field and every unsettled attempt is verified server-to-server. Endpoint authentication (`PAYMENT_CALLBACK_SECRET`) is a to-do and only reduces load, it is no longer a correctness requirement | |
+| Expired order payable before sweep | **CONFIRMED** (found while checking part 3: `confirm_order_paid` ignored `expires_at`) | fixed (time-based) |
+| Wrong amount marked `failed` | **CONFIRMED** inconsistency (money moved, attempt final-failed) | now `review` |
+| Transient inquiry failure releasing stock | NOT a bug: `settlePayment` never touches stock; only `expire_pending_orders` (time-based) releases it | tests |
+| Double journal for one payment | Not reproducible: `post_journal` key + advisory lock; 8 parallel duplicates -> 1 journal | real-PG test |
+| Deadlock risk between new lock and inventory locks | Not found: advisory lock is always first; paths holding order/inventory locks never wait for it | reasoning + 3x real-PG runs |
+
+
+# Round 7
+| Item | Classification | Result |
+|---|---|---|
+| `create_order` key optional (NULL accepted, no lock for key-less requests) | **CONFIRMED** | key mandatory; lock for every valid request. Blank check initially used `btrim` (spaces only) — a test with tab/newline keys exposed it; now regex-based |
+| Same key + different payload returned the old order | **CONFIRMED** | `request_hash` (sha256 of canonical validated payload, prices excluded) compared after the lock; mismatch → `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD` |
+| Legacy orders without hash | LIMITATION by design | old replay behaviour kept (cannot compare) |
+| `hash` stores personal data? | Only a sha256 digest is stored, not the payload. A digest of low-entropy data (phone+name) could be brute-forced by someone with DB read access who already has `address_snapshot`, so it adds no new exposure | |
+# Round 7b — external audit findings (SETCHI_12_DOMAIN_AUDIT.md), verified against source
+| Finding | Verdict | Action |
+|---|---|---|
+| P0 MIGRATION_GUIDE omitted 20261216 | **CONFIRMED** | guide rewritten with the full order |
+| P1 stale 12_DOMAIN_EVALUATION / BUG_REVIEW / mismatching docs | **CONFIRMED** | evaluation rewritten, round 7 added here |
+| P1 client does not map P0409 | **CONFIRMED** (generic retryable) | new non-retryable kind `conflict`; `IDEMPOTENCY_KEY_REQUIRED` → validation; tests added |
+| P1 no `engines.node` | **CONFIRMED** (jsdom needs ^22.22.2) | `engines.node >=22.22.2` + `.nvmrc`; CI uses "22" (resolves to latest 22.x) |
+| P2 external Unsplash images, nearly empty `public/` | **CONFIRMED**, prototype limitation | not changed (needs licensed assets decision) |
+| Seller pages "mostly placeholder", auth local, admin localStorage, no provider/refund workflow | already tracked as open blockers | unchanged |
+Audit's own limits: it could not run npm ci (Node 22.16.0 < 22.22.2 — consistent with the engines finding), so it did not reproduce tests.

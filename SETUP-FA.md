@@ -1,0 +1,135 @@
+# راهنمای راه‌اندازی فاز ۲ — SETCHI با Supabase (رایگان)
+
+## چیزهایی که الان اضافه شده:
+
+- صفحه ورود (`/auth/login`)
+- صفحه ثبت‌نام (`/auth/register`)
+- سبد خرید با LocalStorage (`/cart`)
+- پنل ادمین موقت (`/admin`)
+- ساختار آماده برای اتصال به Supabase
+
+---
+
+## قدم ۱: ساخت حساب رایگان Supabase
+
+1. برو به: https://supabase.com
+2. Sign up کن (با گیت‌هاب یا ایمیل)
+3. یک پروژه جدید بساز (New Project)
+4. منطقه (Region) را نزدیک انتخاب کن (مثلاً Singapore یا Frankfurt)
+5. صبر کن تا پروژه آماده شود (۱–۲ دقیقه)
+
+---
+
+## قدم ۲: گرفتن کلیدهای API
+
+1. داخل پروژه، از منوی چپ برو به **Project Settings** → **API**
+2. این دو تا را کپی کن:
+   - **Project URL**
+   - **anon public** key
+
+---
+
+## قدم ۳: ساخت فایل محیط
+
+در ریشه پروژه فایل `.env.local` بساز و این را داخلش بگذار:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=آدرس_پروژه_تو
+NEXT_PUBLIC_SUPABASE_ANON_KEY=کلید_anon_تو
+```
+
+---
+
+## قدم ۴: ساخت جداول دیتابیس
+
+1. در Supabase از منوی چپ برو به **SQL Editor**
+2. به ترتیب این فایل‌ها را Run کن: `supabase/schema.sql` ← `supabase/rls.sql` ← `supabase/commerce.sql` ← `supabase/migrations/20261215_schedule_expiry.sql` ← `20261217_catalog_import.sql` ← `20261218_storefront_read_policies.sql` ← `20261219_inventory_stock_view.sql` (ترتیب کامل و حالت ارتقا: `MIGRATION_GUIDE.md`)
+3. جداول ساخته می‌شوند
+
+---
+
+## قدم ۵: نصب پکیج‌ها و اجرا
+
+```bash
+npm install
+npm run dev
+```
+
+---
+
+## قدم ۶: ادمین شدن
+
+1. یک بار از سایت ثبت‌نام کن
+2. در Supabase برو به **Table Editor** → جدول `profiles`
+3. ردیف مربوط به خودت را پیدا کن
+4. فیلد `role` را به `admin` تغییر بده (فقط در SQL Editor / Table Editor؛ از مرورگر نمی‌شود نقش گرفت). توجه: پنل `/admin` هنوز نمایشی و فقط مرورگری است.
+
+---
+
+## وضعیت فعلی قابلیت‌ها:
+
+| قابلیت              | وضعیت                          |
+|---------------------|--------------------------------|
+| ورود / ثبت‌نام      | Supabase Auth (فاز ۸؛ روی پروژهٔ واقعی آزمایش نشده) |
+| سبد خرید            | کار می‌کند (LocalStorage)     |
+| پنل ادمین           | نمایشی (بعد از اتصال کامل)    |
+| Sold Out            | بعد از اتصال دیتابیس          |
+| اضافه کردن محصول    | بعد از اتصال دیتابیس          |
+
+---
+
+اگر جایی گیر کردی بگو تا قدم به قدم کمکت کنم.
+
+
+---
+
+## فاز ۸: مسیر واقعی مشتری (Auth → کاتالوگ دیتابیس → سبد با variant → سفارش pending)
+
+### حالت‌ها
+- **env تنظیم‌شده** (`NEXT_PUBLIC_SUPABASE_URL` و `NEXT_PUBLIC_SUPABASE_ANON_KEY`): حالت دیتابیس. ورود با ایمیل از Supabase Auth، محصولات فقط از دیتابیس، سفارش فقط با `create_order`. هیچ داده‌ٔ محلی (نمونه یا ادمین) با داده‌ٔ دیتابیس ترکیب نمی‌شود.
+- **env تنظیم‌نشده**: حالت demo قبلی (حساب محلی، کاتالوگ نمونه، سفارش واتساپ/تلگرام).
+- این متغیرها هنگام build داخل فایل‌ها گذاشته می‌شوند؛ بعد از تغییر دوباره build کن. هرگز `service_role` را در `NEXT_PUBLIC_*` یا `src/` نگذار.
+
+### راه‌اندازی روی یک پروژهٔ Supabase (staging)
+1. پروژه بساز، مایگریشن‌ها را مطابق `MIGRATION_GUIDE.md` اجرا کن.
+2. Authentication → URL Configuration: **Site URL** و **Redirect URLs** را روی آدرس سایت بگذار (شامل `/setchi/auth/login/` اگر با basePath منتشر می‌کنی). بدون این، لینک تأیید ایمیل کار نمی‌کند.
+3. Authentication → Providers → Email: اگر «Confirm email» روشن است، بعد از ثبت‌نام پیام «ایمیلت را تأیید کن» نمایش داده می‌شود و کاربر تا تأیید وارد نمی‌شود.
+4. فروشنده: یک حساب واقعی بساز، فروشگاه را ثبت کن و در SQL Editor تأیید کن؛ سپس import نمونه را طبق `MIGRATION_GUIDE.md` §Sample catalog import اجرا کن (هیچ فروشندهٔ جعلی ساخته نمی‌شود).
+5. `.env.local` را پر کن، `npm ci && npm run build`، و سایت را سرو کن.
+
+### چک‌لیست آزمون دستی روی staging (هنوز انجام نشده)
+- ثبت‌نام → (تأیید ایمیل) → ورود؛ `select role from profiles where id = ...` باید `customer` باشد.
+- `/products/` محصولات import‌شده را با قیمت تومان نشان بدهد (`price` در DB ریال = تومان × ۱۰).
+- انتخاب سایز/رنگ → سبد → `variantId` از نوع UUID (localStorage `setchi_cart`).
+- ثبت سفارش آنلاین → کد `ST-…` و وضعیت «در انتظار پرداخت»؛ `select status, stock_state from orders` و `inventory.reserved` را ببین.
+- همان درخواست با قطع شبکهٔ موقت تکرار شود: سفارش دوم ساخته نشود.
+- محصول را در دیتابیس `inactive` کن: از کاتالوگ و سبد کنار برود.
+- بدون ورود، دکمهٔ ثبت غیرفعال باشد.
+
+### حساب‌های محلی قدیمی
+حساب‌های ساخته‌شده در حالت demo فقط در localStorage هستند، حساب Supabase نیستند، رمزشان منتقل نمی‌شود و خودکار وارد نمی‌شوند. صفحهٔ ورود/ثبت‌نام این را توضیح می‌دهد؛ مشتری با ایمیل دوباره ثبت‌نام می‌کند و سبد مهمان حفظ می‌ماند.
+
+### پرداخت
+درگاه پرداخت وجود ندارد؛ سفارش در `pending_payment` می‌ماند و پس از مهلت آزاد می‌شود. هیچ‌جا پرداخت موفق نمایش داده نمی‌شود.
+
+
+## فاز ۹ — اعتبارسنجی روی Supabase واقعی (راهنمای اجرا توسط خودِ شما)
+این جلسه به هیچ پروژه‌ی Supabase دسترسی نداشت؛ پس هیچ‌کدام از موارد زیر اجرا نشده‌اند. **کلید/آدرس را در چت ننویسید**؛ فقط در `.env.local` خودتان بگذارید.
+
+### پیش‌نیازها (تیک بزنید)
+1. یک پروژه‌ی **staging جدا** (هرگز production) + یک پروژه‌ی دوم با داده‌ی قدیمی برای تست ارتقا.
+2. نصب Supabase CLI و `supabase login` / `supabase link --project-ref <staging>`.
+3. `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`، `NEXT_PUBLIC_SUPABASE_ANON_KEY`، `NEXT_PUBLIC_BASE_PATH=/setchi` (فقط anon key؛ `service_role` هرگز در front).
+4. Auth → URL Configuration: Site URL و Redirect URL = `https://<دامنه>/setchi/auth/login/` (و `http://localhost:3000/setchi/auth/login/` برای تست محلی). Confirm email روشن.
+5. Database → Extensions: `pg_cron` را فعال کنید (برای انقضای سفارش).
+6. اجرای مهاجرت‌ها طبق `MIGRATION_GUIDE.md`؛ سپس `select name from public.app_migrations order by name;`.
+7. ساخت یک فروشنده‌ی approved (SQL Editor) و اجرای `supabase/seed/sample_catalog.sql`.
+8. ساخت سه کاربر: customer (ثبت‌نام عادی)، seller (کاربر + ردیف sellers)، admin (فقط با SQL: `update profiles set role='admin'`).
+
+### سناریوهای دستی
+- **Auth (۱۲ مورد):** ثبت‌نام؛ ساخت خودکار profile؛ نقش پیش‌فرض customer؛ ایمیل تأیید؛ بازگشت به `/setchi/auth/login/`؛ ورود با ایمیل تأییدشده؛ رد ورود تأییدنشده؛ خروج و پاک‌شدن session؛ انقضا؛ بازیابی بعد از refresh؛ چند تب؛ ساختن session جعلی در localStorage و رد شدن آن.
+- **کاتالوگ (۱۲ مورد):** در `/products/` و DevTools → Network درخواست `products?select=…sellers!inner…` و `storefront_stock` را ببینید؛ محصول draft/غیرفعال/فروشنده‌ی تأییدنشده/واریانت غیرفعال نباید بیاید؛ قیمت IRR÷۱۰؛ UUID واریانت؛ کاتالوگ خالی. اگر شکل پاسخ `sellers` شیء نبود، `mapCatalogRows` را اصلاح کنید.
+- **RLS با JWT واقعی:** با anon key و توکن هر نقش: `curl "$URL/rest/v1/inventory?select=quantity,reserved"` باید برای anon خطای permission و برای customer آرایه‌ی خالی بدهد؛ `storefront_stock` فقط `available`؛ seller فقط انبار خودش؛ admin همه؛ PATCH روی inventory/orders از customer رد شود.
+- **pg_cron:** `select * from cron.job;` و `select * from cron.job_run_details order by start_time desc limit 5;` و جدول `job_runs`؛ یک سفارش منقضی دستی بسازید، job را اجرا کنید، رزرو یک‌بار آزاد شود و اجرای دوباره دوباره آزاد نکند.
+- **Checkout (۱۵ مرحله):** ثبت‌نام → تأیید ایمیل → ورود → محصول واقعی → انتخاب سایز/رنگ → سبد → ورود/ثبت‌نام اگر لازم → آدرس → ثبت سفارش → وضعیت `pending_payment` (پرداخت انجام نشده) → رزرو موجودی کم‌شده → تکرار کلیک = یک سفارش → رد سفارش بیش از موجودی → refresh و پاک‌ماندن سبد فقط بعد از موفقیت.
+- اگر `pg_cron` در پلن شما نبود: به‌جای آن یک Supabase Scheduled Edge Function که `select public.run_expire_pending_orders()` را فراخوانی کند (یا اجرای دستی دوره‌ای).

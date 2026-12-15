@@ -1,0 +1,89 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Check public Supabase configuration
+        # Fails on half-configured, placeholder or non-anon keys. Set repo variable REQUIRE_SUPABASE=true to also
+        # refuse a build with no Supabase at all (otherwise it is built in local-only mode with a warning).
+        run: node scripts/check-public-env.mjs
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          REQUIRE_SUPABASE: ${{ vars.REQUIRE_SUPABASE }}
+
+      - name: Build static site
+        run: npm run build
+        env:
+          NEXT_PUBLIC_ORDER_TELEGRAM: ${{ vars.NEXT_PUBLIC_ORDER_TELEGRAM }}
+          NEXT_PUBLIC_ORDER_WHATSAPP: ${{ vars.NEXT_PUBLIC_ORDER_WHATSAPP }}
+          # Public by design (shipped to the browser, protected by RLS). Never put the service_role key here.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
+      - name: Guard - no service_role key in client code or bundle
+        run: |
+          if grep -rniE "service_role|SUPABASE_SERVICE" src out --exclude="*.test.*"; then
+            echo "service_role reference found in client code/bundle"; exit 1
+          fi
+
+      - name: Verify export under the base path
+        run: node scripts/verify-export.mjs out /setchi
+
+      - name: List output
+        run: |
+          ls -la out || (echo "out missing" && exit 1)
+          test -f out/favorites/index.html || (echo "favorites page missing" && ls -la out && exit 1)
+          test -f out/collections/index.html || (echo "collections page missing" && exit 1)
+
+      - name: Add .nojekyll
+        run: touch out/.nojekyll
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

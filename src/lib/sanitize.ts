@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 
-const ENV_BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "/setchi";
+const ENV_BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 /**
  * Raw HTML links are not rewritten by next/link, so root-relative CMS links ("/products/") would

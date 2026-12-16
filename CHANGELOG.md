@@ -1,3 +1,13 @@
+# CHANGELOG — Phase 10 (admin login, password toggle, hero, search, fonts)
+
+## Fixed / added
+1. **Admin login.** Local demo: there is no default owner password, so the login refuses everything until one is stored **in the same browser origin** (the console snippet is per-origin: setting it on the old domain does nothing on the new one). Also fixed inconsistencies: passwords were trimmed when set but not when verified; tampered hash records (huge iteration counts) could hang the tab; stored non-string/malformed records are now rejected safely. Login errors are generic (`invalid`), plus `network` / `empty` / `unavailable`. **Supabase mode (new):** the admin signs in with Supabase Auth and is admitted only if `profiles.role` is `admin`/`super_admin`; browser storage is never consulted and a customer/seller account is signed out again. The admin *pages* still hold their data in the browser (demo) — see BUG_REVIEW.
+2. **Password toggle:** `PasswordField` (inline SVG eye, `aria-label`/`aria-pressed`, keyboard, LTR, value preserved) used on admin login, admin team, customer login and register.
+3. **Hero:** root cause = default image was an external Unsplash hot-link; when it failed (blocked/offline) or the stored value was empty, the hero showed a grey placeholder / nothing. Now a bundled local illustration (`src/assets/hero-outfit.svg`) is the default and the fallback for empty/invalid/failed images (`src/lib/hero-image.ts`).
+4. **Search:** `/search/` page + header icon. Database mode: RPC `search_storefront_products` (migration 20261220; visibility enforced inside; returns only ids+total) → id-filtered catalog fetch + stock view. Demo mode: the local catalog. Debounce 350 ms, stale-answer guard, pagination (12/page, max 48), filters (category, size, colour, price), loading/empty/error states, Persian/Arabic letter and digit normalisation, LIKE-wildcard and injection safe.
+5. **Fonts:** root cause = the CSS hardcoded `/setchi/fonts/…` while no font files existed in the repo (`public/fonts` was missing) — a 404 on any host. Vazirmatn (400/500/600/700, Arabic+Latin) and Fraunces are now bundled (SIL OFL) and referenced with relative URLs, so Next rewrites them with the configured basePath. Default `NEXT_PUBLIC_BASE_PATH` is now empty (root domain); the GitHub Pages workflow passes `/setchi` explicitly.
+6. `scripts/verify-export.mjs` now checks every emitted font URL (200, under the base path, Regular and Bold present) and works with an empty base path.
+
 # CHANGELOG — Phase 9 (security hardening; real-Supabase validation NOT possible in this session)
 
 ## Added

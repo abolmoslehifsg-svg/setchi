@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "@/styles/font-vazirmatn.css";
-import "@/styles/font-vazirmatn-offline.css";
 import "@/styles/font-fraunces.css";
 import { Header } from "@/components/Header";
 import { AdminBar } from "@/components/cms/AdminBar";
@@ -9,14 +8,13 @@ import { Footer } from "@/components/Footer";
 import { SeasonalTheme } from "@/components/SeasonalTheme";
 import { VisitTracker } from "@/components/VisitTracker";
 import { SiteThemeApplier } from "@/components/SiteThemeApplier";
-import { VazirmatnOffline } from "@/components/VazirmatnOffline";
 import { CartProvider } from "@/context/CartContext";
 import { FavoritesProvider } from "@/context/FavoritesContext";
 import { WardrobeProvider } from "@/context/WardrobeContext";
 
 const siteUrl =
   process.env.NEXT_PUBLIC_SITE_URL ??
-  "https://abolmoslehifsg-svg.github.io/setchi";
+  "https://setchi.pages.dev";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -66,7 +64,6 @@ export default function RootLayout({
         <CartProvider>
           <FavoritesProvider>
             <WardrobeProvider>
-              <VazirmatnOffline />
               <SeasonalTheme />
               <SiteThemeApplier />
               <VisitTracker />

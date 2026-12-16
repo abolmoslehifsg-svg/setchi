@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordField } from "@/components/PasswordField";
 import { useEffect, useState } from "react";
 import {
   addAdmin,
@@ -56,12 +57,13 @@ export default function AdminTeamPage() {
       <section className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
         <h2 className="font-bold mb-3">تغییر رمز مالک</h2>
         <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="password"
+          <PasswordField
+            
             value={ownerPass}
             onChange={(e) => setOwnerPass(e.target.value)}
             placeholder="رمز جدید (حداقل ۶)"
-            className="flex-1 rounded-xl border border-[var(--border)] px-3 py-2 text-sm bg-white"
+            wrapperClassName="flex-1"
+            className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm bg-white"
             dir="ltr"
           />
           <button
@@ -94,12 +96,12 @@ export default function AdminTeamPage() {
             className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm bg-white"
             dir="ltr"
           />
-          <input
-            type="password"
+          <PasswordField
+            
             value={pass}
             onChange={(e) => setPass(e.target.value)}
             placeholder="رمز (حداقل ۶)"
-            className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm bg-white"
+            className="w-full rounded-xl border border-[var(--border)] px-3 py-2 text-sm bg-white"
             dir="ltr"
           />
         </div>

@@ -19,6 +19,7 @@ type DbError = { message: string; code?: string } | null;
 /** Minimal slice of the PostgREST query builder (lets tests inject a fake). */
 export interface CatalogQuery extends PromiseLike<{ data: unknown; error: DbError }> {
   eq(col: string, value: string): CatalogQuery;
+  in?(col: string, values: string[]): CatalogQuery;
   order(col: string, opts?: { ascending?: boolean }): CatalogQuery;
 }
 export interface CatalogClient {
@@ -85,6 +86,7 @@ export function mapCatalogRows(rows: unknown, stockRows: unknown = []): CatalogM
       .map((i) => str(i.url))
       .filter(Boolean);
     const category = asObject(row.category);
+    const brand = asObject(row.brand);
     const stock = variants.reduce((n, v) => n + v.available, 0);
 
     products.push({
@@ -95,6 +97,7 @@ export function mapCatalogRows(rows: unknown, stockRows: unknown = []): CatalogM
       descriptionFa: str(row.description_fa) || str(row.description),
       category: str(category?.slug) || "other",
       categoryFa: str(category?.name_fa) || undefined,
+      brandFa: str(brand?.name_fa) || str(brand?.name) || undefined,
       price: variants[0].price, // "from" price; the chosen variant's price is what the cart uses
       sizes: uniq(variants.map((v) => v.size).filter((s) => s !== NO_SIZE)),
       colors: uniq(variants.map((v) => v.color).filter((c) => c !== NO_COLOR)),
@@ -116,7 +119,7 @@ export type CatalogFetchResult =
   | { ok: false; kind: "network" | "denied" | "unknown"; message: string };
 
 /** Fetches the active catalog (or one product) and its sellable stock. Visibility is decided by RLS plus the explicit filters. */
-export async function fetchStorefrontCatalog(client: CatalogClient, opts: { productId?: string } = {}): Promise<CatalogFetchResult> {
+export async function fetchStorefrontCatalog(client: CatalogClient, opts: { productId?: string; productIds?: string[] } = {}): Promise<CatalogFetchResult> {
   try {
     let q = client
       .from("products")
@@ -129,6 +132,11 @@ export async function fetchStorefrontCatalog(client: CatalogClient, opts: { prod
     if (opts.productId) {
       q = q.eq("id", opts.productId);
       sq = sq.eq("product_id", opts.productId);
+    } else if (opts.productIds) {
+      if (!opts.productIds.length) return { ok: true, products: [], skipped: [] };
+      if (!q.in || !sq.in) throw new Error("client has no in()");
+      q = q.in("id", opts.productIds);
+      sq = sq.in("product_id", opts.productIds);
     }
     const [{ data, error }, stock] = await Promise.all([q, sq]);
     const failure = error ?? stock.error;

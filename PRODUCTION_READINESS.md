@@ -39,3 +39,7 @@ Not validated at all: Supabase/PostgREST, pg_cron, any payment provider, browser
 ## Update after Phase 9 — verdict unchanged: **NOT RELEASE-READY** (implemented but unverified)
 Closed: customers can no longer read `quantity`/`reserved` (view + owner/admin-only table, local SQL tests). Reconciled stale rows above (catalog is DB-connected in code; concurrency/order tests exist on real PostgreSQL 16).
 Still blocking: no real Supabase validation of Auth/PostgREST/RLS-with-JWT/migrations/pg_cron/checkout (no access in this session); no payment provider; admin auth browser-only (decision: Supabase Auth + RLS/RPC, Edge Functions only for secrets/callbacks); refunds; seller center UI.
+
+
+## Update after Phase 10 — verdict unchanged: **NOT RELEASE-READY**
+Added: search, admin login through Supabase Auth (entry only), local fonts/hero, basePath default for root-domain hosting. Still blocking: no real Supabase/Cloudflare verification, admin data still browser-local, no payment provider, refunds, seller UI. Not safe for production as-is.

@@ -195,6 +195,8 @@ export type LiveProduct = Product & {
   sellerName?: string;
   /** Persian category label from `categories.name_fa` (source "db") */
   categoryFa?: string;
+  /** Brand label from `brands` (source "db") */
+  brandFa?: string;
 };
 
 /** Admin-edited catalog, or null when none was saved. An empty array is an intentional clear. */

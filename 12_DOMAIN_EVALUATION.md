@@ -19,3 +19,5 @@ Rating = portion of the intended production capability that works end to end. "W
 Unweighted mean ≈ 4.5/10 (was ≈ 4.0) — informational only; the missing payment, the browser-only admin and the absence of any Supabase staging run each block release.
 
 Phase 9: no domain score rises, because the phase's purpose (real Supabase proof) could not be performed. Closed: customer-readable `quantity`/`reserved`. Release verdict: **NOT RELEASE-READY**.
+
+Phase 10: Users & Auth 6→6 (admin entry via Supabase Auth added but unverified); Products & Catalog 6→6 (search added, unverified on Supabase); UX/UX 5→5 (hero/fonts fixed, no browser run). Admin Panel stays 2/10 (data still browser-local). Verdict: **NOT RELEASE-READY**.

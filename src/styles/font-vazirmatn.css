@@ -1,33 +1,16 @@
-/* Vazirmatn FD — offline-first (self-hosted) with CDN fallback */
-@font-face {
-  font-family: "Vazirmatn";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/setchi/fonts/Vazirmatn-FD-Regular.woff2") format("woff2"),
-       url("https://cdn.jsdelivr.net/fontsource/fonts/vazirmatn@5.2.5/arabic-400-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Vazirmatn";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/setchi/fonts/Vazirmatn-FD-Medium.woff2") format("woff2"),
-       url("https://cdn.jsdelivr.net/fontsource/fonts/vazirmatn@5.2.5/arabic-500-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Vazirmatn";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/setchi/fonts/Vazirmatn-FD-SemiBold.woff2") format("woff2"),
-       url("https://cdn.jsdelivr.net/fontsource/fonts/vazirmatn@5.2.5/arabic-600-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Vazirmatn";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("/setchi/fonts/Vazirmatn-FD-Bold.woff2") format("woff2"),
-       url("https://cdn.jsdelivr.net/fontsource/fonts/vazirmatn@5.2.5/arabic-700-normal.woff2") format("woff2");
-}
+/* Vazirmatn (SIL OFL, see fonts/OFL-Vazirmatn.txt) — self-hosted.
+ * The URLs are RELATIVE on purpose: Next/webpack bundles these files into /_next/static/media and rewrites
+ * the url() with the configured basePath/assetPrefix, so the same CSS works on a root domain
+ * (Cloudflare Pages, NEXT_PUBLIC_BASE_PATH="") and under a sub-path (e.g. /setchi). Never hardcode a prefix here. */
+@font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("./fonts/vazirmatn-arabic-400-normal.woff2") format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC; }
+@font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("./fonts/vazirmatn-arabic-500-normal.woff2") format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC; }
+@font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("./fonts/vazirmatn-arabic-600-normal.woff2") format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC; }
+@font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("./fonts/vazirmatn-arabic-700-normal.woff2") format("woff2"); unicode-range: U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC; }
+@font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("./fonts/vazirmatn-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-200B,U+200F-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("./fonts/vazirmatn-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-200B,U+200F-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }

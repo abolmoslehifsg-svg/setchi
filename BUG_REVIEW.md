@@ -1,3 +1,14 @@
+# Phase 10 — findings
+| # | Issue | Root cause | Status |
+|---|---|---|---|
+| 1 | Admin login rejects the password | Local demo has no default password; the stored value is per-origin (set on another domain/profile = not found) and the failure message hid that; trim asymmetry between set/verify; weak handling of malformed records. I could not see the user's browser, so the exact trigger in their case is **inferred**, not reproduced. | Local flow fixed and tested; real fix for production = Supabase Auth admin login (implemented, fake-client tested) |
+| 2 | Password toggle | missing | Implemented, jsdom-tested |
+| 3 | Empty hero | external hot-linked image + empty/invalid stored value → grey placeholder | Fixed, jsdom-tested; visual quality not seen in a browser |
+| 4 | No search | missing | Implemented (DB RPC + demo local) |
+| 5 | Font 404 | hardcoded `/setchi/fonts/…` and the files never existed | Fixed; verified in emitted export for both base paths |
+
+Security notes: admin Supabase mode removes localStorage as the gate, but admin page DATA is still browser-local (demo stores) — only DB-side operations are protected. Search RPC is SECURITY DEFINER with fixed search_path and returns ids only; inputs are length-capped and LIKE-escaped.
+
 # Phase 9 — findings
 
 ## P1 (fixed) — stock counters readable by customers

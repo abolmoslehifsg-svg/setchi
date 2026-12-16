@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordField } from "@/components/PasswordField";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -92,8 +93,8 @@ export default function RegisterPage() {
 
         <div>
           <label className="block text-sm font-medium mb-1.5">رمز عبور</label>
-          <input
-            type="password"
+          <PasswordField
+            
             required
             autoComplete="new-password"
             value={password}
@@ -106,8 +107,8 @@ export default function RegisterPage() {
 
         <div>
           <label className="block text-sm font-medium mb-1.5">تکرار رمز</label>
-          <input
-            type="password"
+          <PasswordField
+            
             required
             autoComplete="new-password"
             value={password2}

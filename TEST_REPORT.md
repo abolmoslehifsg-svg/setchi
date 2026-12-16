@@ -1,3 +1,22 @@
+# TEST_REPORT — Phase 10 (executed this session, Node 22)
+
+Real Supabase / Cloudflare Pages deployment / real browser: **NOT TESTED** (no access). Everything below is fake-client, PGlite, throwaway PostgreSQL 16 or jsdom.
+
+| Step | Result |
+|---|---|
+| `npm ci` (clean), typecheck, lint | 0 errors / 0 problems |
+| `npm test` | 36 files passed, 1 skipped; **535 passed, 19 skipped** |
+| With throwaway PostgreSQL 16 | **37 files, 554 passed, 0 failed** |
+| SQL on PGlite | rls 30, commerce 74, storefront 43 (11 new search tests) — all passed |
+| Build, root domain (`NEXT_PUBLIC_BASE_PATH=` empty, Supabase mode, dummy env) + `verify-export` | OK; CSS font URLs `/_next/static/media/vazirmatn-*.woff2`, all 200 |
+| Build, `/setchi` base path, demo mode + `verify-export` | OK; font URLs `/setchi/_next/static/media/…`, all 200 |
+| `service_role` scan (`src` non-test, both `out/`) | no match |
+| `npm audit` | same 2 PostCSS-in-next advisories (fix needs next@16, out of scope) |
+
+New tests: admin-auth local (10) + Supabase fake (6) + login page (4), PasswordField (3), hero-image (2) + HomeHero (3), search helpers (7), search client (4), search page (13), fonts static (6), SQL search (11). Mutation checks: removing the approved-seller filter or the LIKE escaping in the search SQL makes tests fail.
+
+Not performed: real browser/mobile layout check (no browser available — layout verified only by code review: RTL wrapper `dir=ltr` for the password control, grid breakpoints), real font rendering, Cloudflare build, real Supabase Auth/RPC/PostgREST.
+
 # TEST_REPORT — Phase 9 (Node v22, npm 10; all executed in this session)
 
 **Real Supabase (Auth / PostgREST / JWT / pg_cron / staging): NOT RUN — no access** (no CLI, no credentials, `supabase.com` blocked by the session proxy, Docker daemon not running). Every result below is a local test: fake client, PGlite (Postgres 17 WASM, simulated roles) or a throwaway PostgreSQL 16 cluster. None of it proves Supabase behaviour.

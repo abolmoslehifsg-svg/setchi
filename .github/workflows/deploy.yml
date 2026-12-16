@@ -49,6 +49,8 @@ jobs:
       - name: Build static site
         run: npm run build
         env:
+          # GitHub Pages project sites live under /<repo>; Cloudflare Pages (root domain) leaves this empty.
+          NEXT_PUBLIC_BASE_PATH: /setchi
           NEXT_PUBLIC_ORDER_TELEGRAM: ${{ vars.NEXT_PUBLIC_ORDER_TELEGRAM }}
           NEXT_PUBLIC_ORDER_WHATSAPP: ${{ vars.NEXT_PUBLIC_ORDER_WHATSAPP }}
           # Public by design (shipped to the browser, protected by RLS). Never put the service_role key here.

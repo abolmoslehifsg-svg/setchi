@@ -33,6 +33,7 @@ async function service<T = Record<string, unknown>>(query: string) {
   return (await db.query<T>(query)).rows;
 }
 const exec = async (q: string) => { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); await db.exec(q); };
+const txt = (v: string) => `'${v.replace(/'/g, "''")}'`;
 const lit = (o: unknown) => `$j$${JSON.stringify(o)}$j$::jsonb`;
 const importAs = (seller: string, status = "active", p: unknown = payload) =>
   service<{ r: { products: number; variants: number; inventory_created: number } }>(
@@ -54,6 +55,7 @@ beforeAll(async () => {
   await db.exec(sql("migrations/20261217_catalog_import.sql"));
   await db.exec(sql("migrations/20261218_storefront_read_policies.sql"));
   await db.exec(sql("migrations/20261219_inventory_stock_view.sql"));
+  await db.exec(sql("migrations/20261220_search_products.sql"));
   await db.exec(`
     grant usage on schema public to anon, authenticated;
     grant select, insert, update, delete on all tables in schema public to anon, authenticated;
@@ -321,6 +323,113 @@ describe("inventory counters are not exposed (migration 20261219)", () => {
     expect(await service(`select quantity, reserved from public.inventory where variant_id = '${variantId}'`)).toEqual([{ quantity: 13, reserved: 13 }]);
     expect(await as(CUSTOMER, `select available from public.storefront_stock where variant_id = '${variantId}'`)).toEqual([{ available: 0 }]);
     await expect(call(1, "p9-zero")).rejects.toThrow(/insufficient stock/);
+  });
+});
+
+describe("storefront search (migration 20261220)", () => {
+  type Hit = { product_id: string; total_count: string | number };
+  const search = (who: string | null, args: string) => as<Hit>(who, `select * from public.search_storefront_products(${args})`);
+  const titleOf = async (ids: string[]) =>
+    ids.length ? (await service<{ title_fa: string }>(`select title_fa from public.products where id in (${ids.map((i) => `'${i}'`).join(",")}) order by title_fa`)).map((r) => r.title_fa) : [];
+  let pendingProductId: string;
+  beforeAll(async () => {
+    await service(`select public.set_sample_catalog_status('${SHOP}', 'active')`);
+    await service(`insert into public.brands (slug, name, name_fa) values ('acme', 'Acme', 'آکمه') on conflict do nothing`);
+    await service(`update public.products set brand_id = (select id from public.brands where slug = 'acme') where external_ref = 'sample:p3'`);
+    // a product of a NOT approved seller that matches the same words
+    const cat = (await service<{ id: string }>(`select id from public.categories limit 1`))[0].id;
+    pendingProductId = (await service<{ id: string }>(`insert into public.products (seller_id, category_id, title, title_fa, status)
+      values ('${SHOP_PENDING}', '${cat}', 'Hoodie hidden', 'هودی پنهان', 'active') returning id`))[0].id;
+    await service(`insert into public.product_variants (product_id, sku, size, color, price) values ('${pendingProductId}', 'PEND-1', 'M', 'Black', 1000)`);
+  });
+
+  it("anon and customers can call it; the result exposes only product_id and total_count", async () => {
+    for (const who of [null, CUSTOMER]) {
+      const r = await search(who, `'هودی'`);
+      expect(r.length).toBeGreaterThan(0);
+      expect(Object.keys(r[0]).sort()).toEqual(["product_id", "total_count"]);
+    }
+  });
+  it("finds by product name, brand, description and category (Persian and Latin)", async () => {
+    expect(await titleOf((await search(null, `'هودی سنگین'`)).map((h) => h.product_id))).toContain("هودی سنگین ضروری");
+    expect(await titleOf((await search(null, `'Heavyweight Hoodie'`)).map((h) => h.product_id))).toContain("هودی سنگین ضروری");
+    expect(await titleOf((await search(null, `'آکمه'`)).map((h) => h.product_id))).toEqual(["هودی سنگین ضروری"]); // brand
+    expect((await search(null, `'فلیس'`)).length).toBeGreaterThan(0); // description_fa only
+    expect((await search(null, `'cotton'`)).length).toBeGreaterThan(0); // description / tag
+    const cat = (await service<{ slug: string; name_fa: string }>(`select slug, name_fa from public.categories where slug = 'hoodie'`))[0];
+    expect((await search(null, `'${cat.name_fa}'`)).length).toBeGreaterThan(0); // category name
+  });
+  it("ranks a title match before a description-only match", async () => {
+    const hits = await search(null, `'هودی'`);
+    const first = await titleOf([hits[0].product_id]);
+    expect(first[0]).toMatch(/هودی/);
+  });
+  it("normalises Arabic ي/ك, ZWNJ and Persian digits so both keyboards find the same product", async () => {
+    const a = await search(null, `'تي‌شرت'`);
+    const b = await search(null, `'تی شرت'`.replace(" ", "‌"));
+    expect(a.length).toBeGreaterThan(0);
+    expect(a.map((h) => h.product_id).sort()).toEqual(b.map((h) => h.product_id).sort());
+  });
+  it("matches exactly what the TypeScript normaliser produces (fa_norm parity)", async () => {
+    const { normalizeFa } = await import("../../src/lib/search");
+    for (const sample of ["تي‌شرت كتان", "شلوار ۱۲۳ ٤٥٦", "Hoodie ÀB", "کشیده"]) {
+      expect((await service<{ n: string }>(`select public.fa_norm(${txt(sample)}) n`))[0].n).toBe(normalizeFa(sample));
+    }
+  });
+  it("LIKE wildcards and backslashes in the query are literal text, not patterns", async () => {
+    for (const q of ["%", "_", "\\", "%%%", "ه_د", "هو%"]) {
+      expect(await search(null, txt(q))).toEqual([]);
+    }
+  });
+  it("a hostile query string is just text (no SQL injection, no error)", async () => {
+    for (const q of ["'; drop table public.products; --", "\" or 1=1 --", "a".repeat(5000)]) {
+      expect(await search(null, txt(q))).toEqual([]);
+    }
+    expect(Number((await service<{ n: string }>(`select count(*) n from public.products`))[0].n)).toBeGreaterThan(10);
+  });
+  it("never returns draft/inactive products, deactivated variants, or products of unapproved sellers", async () => {
+    const all = (await search(null, `null, null, null, null, null, null, 48, 0`)).map((h) => h.product_id);
+    expect(all).not.toContain(pendingProductId);
+    expect(await search(null, `'هودی پنهان'`)).toEqual([]);
+    await service(`select public.set_sample_catalog_status('${SHOP}', 'draft')`);
+    expect(await search(null, `null, null, null, null, null, null, 48, 0`)).toEqual([]);
+    await service(`select public.set_sample_catalog_status('${SHOP}', 'active')`);
+    await service(`update public.product_variants set is_active = false where sku like 'SMP-P3-%'`);
+    expect(await titleOf((await search(null, `'هودی سنگین'`)).map((h) => h.product_id))).not.toContain("هودی سنگین ضروری");
+    await service(`update public.product_variants set is_active = true where sku like 'SMP-P3-%'`);
+    await service(`update public.sellers set status = 'suspended' where id = '${SHOP}'`);
+    expect(await search(null, `'هودی'`)).toEqual([]);
+    await service(`update public.sellers set status = 'approved' where id = '${SHOP}'`);
+  });
+  it("filters: category, colour, size and IRR price range (variant-level)", async () => {
+    expect((await search(null, `null, 'hoodie'`)).length).toBeGreaterThan(0);
+    for (const h of await search(null, `null, 'hoodie'`)) {
+      expect((await service<{ slug: string }>(`select c.slug from public.products p join public.categories c on c.id = p.category_id where p.id = '${h.product_id}'`))[0].slug).toBe("hoodie");
+    }
+    expect(await search(null, `null, 'no-such-category'`)).toEqual([]);
+    expect((await search(null, `null, null, 'olive'`)).length).toBeGreaterThan(0);
+    expect(await search(null, `null, null, 'Magenta'`)).toEqual([]);
+    expect((await search(null, `null, null, null, 'xxl'`)).length).toBeGreaterThan(0);
+    expect(await search(null, `null, null, null, 'XXXXL'`)).toEqual([]);
+    // p1 costs 8 900 000 IRR (890 000 toman)
+    expect(await titleOf((await search(null, `'باکسی', null, null, null, 8000000, 9000000`)).map((h) => h.product_id))).toContain("تی‌شرت باکسی اورسایز");
+    expect(await search(null, `'باکسی', null, null, null, 9000001, null`)).toEqual([]);
+    expect(await search(null, `'باکسی', null, null, null, null, 8899999`)).toEqual([]);
+  });
+  it("paginates, reports the total on every row, clamps the limit and ignores negative offsets", async () => {
+    const page1 = await search(null, `null, null, null, null, null, null, 5, 0`);
+    const page2 = await search(null, `null, null, null, null, null, null, 5, 5`);
+    expect(page1).toHaveLength(5);
+    expect(Number(page1[0].total_count)).toBe(Number(page2[0].total_count));
+    expect(Number(page1[0].total_count)).toBeGreaterThan(5);
+    expect(page1.map((h) => h.product_id).filter((id) => page2.some((h) => h.product_id === id))).toEqual([]);
+    expect((await search(null, `null, null, null, null, null, null, 100000, 0`)).length).toBeLessThanOrEqual(48);
+    expect((await search(null, `null, null, null, null, null, null, 0, -5`)).length).toBe(1);
+    expect(await search(null, `null, null, null, null, null, null, 5, 100000`)).toEqual([]);
+  });
+  it("the function does not widen table access: inventory counters stay unreadable", async () => {
+    await expect(as(CUSTOMER, `select quantity from public.inventory`)).resolves.toEqual([]);
+    await expect(as(null, `select quantity from public.inventory`)).rejects.toThrow(/permission denied/);
   });
 });
 

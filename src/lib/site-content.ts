@@ -75,8 +75,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   heroTitleLine2: "که هنوز نساختی.",
   heroLead:
     "هسته ستچی کمد هوشمند است: لباس‌هایت را ثبت کن و ترکیب واقعی از همان‌ها بساز. دستیار استایل و گالری مکمل همین مسیرند.",
-  heroImage:
-    "https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=1000&q=80",
+  /** Empty = the bundled illustration (src/assets/hero-outfit.svg). Admin may override with a URL or an upload. */
+  heroImage: "",
   ctaPrimaryLabel: "شروع با کمد من",
   ctaPrimaryHref: "/wardrobe/",
   ctaSecondaryLabel: "دستیار استایل",

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { getAdminSession, isAdminLoggedIn } from "@/lib/admin-auth";
+import { getAdminSession, refreshAdminSession } from "@/lib/admin-auth";
 
 /** نوار بالای سایت مثل Admin Bar وردپرس */
 export function AdminBar() {
@@ -16,10 +16,15 @@ export function AdminBar() {
       setShow(false);
       return;
     }
-    if (isAdminLoggedIn()) {
-      setShow(true);
+    let alive = true;
+    void refreshAdminSession().then((s) => {
+      if (!alive) return;
+      setShow(s != null);
       setUser(getAdminSession()?.username || "admin");
-    } else setShow(false);
+    });
+    return () => {
+      alive = false;
+    };
   }, [pathname]);
 
   if (!show) return null;

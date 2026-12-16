@@ -1,14 +1,5 @@
-@font-face {
-  font-family: "Fraunces";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/fraunces@5.2.5/latin-600-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Fraunces";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/fraunces@5.2.5/latin-700-normal.woff2") format("woff2");
-}
+/* Fraunces (SIL OFL, see fonts/OFL-Fraunces.txt) — self-hosted, relative URLs so basePath/assetPrefix apply automatically. */
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("./fonts/fraunces-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("./fonts/fraunces-latin-700-normal.woff2") format("woff2"); }

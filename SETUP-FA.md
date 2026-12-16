@@ -133,3 +133,12 @@ npm run dev
 - **pg_cron:** `select * from cron.job;` و `select * from cron.job_run_details order by start_time desc limit 5;` و جدول `job_runs`؛ یک سفارش منقضی دستی بسازید، job را اجرا کنید، رزرو یک‌بار آزاد شود و اجرای دوباره دوباره آزاد نکند.
 - **Checkout (۱۵ مرحله):** ثبت‌نام → تأیید ایمیل → ورود → محصول واقعی → انتخاب سایز/رنگ → سبد → ورود/ثبت‌نام اگر لازم → آدرس → ثبت سفارش → وضعیت `pending_payment` (پرداخت انجام نشده) → رزرو موجودی کم‌شده → تکرار کلیک = یک سفارش → رد سفارش بیش از موجودی → refresh و پاک‌ماندن سبد فقط بعد از موفقیت.
 - اگر `pg_cron` در پلن شما نبود: به‌جای آن یک Supabase Scheduled Edge Function که `select public.run_expire_pending_orders()` را فراخوانی کند (یا اجرای دستی دوره‌ای).
+
+
+## فاز ۱۰ — استقرار روی Cloudflare Pages، ورود ادمین، فونت
+- **Build:** `npm run build` ، خروجی `out`. برای دامنهٔ ریشه (`*.pages.dev` یا دامنهٔ خودتان) `NEXT_PUBLIC_BASE_PATH` را **خالی** بگذارید (پیش‌فرض همین است). برای GitHub Pages زیرمسیری: `/setchi` (در workflow تنظیم شده). حتماً `node scripts/verify-export.mjs out ""` را اجرا کنید (فونت‌ها را هم می‌سنجد).
+- **متغیرهای محیطی:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL=https://<دامنه>` ؛ هرگز `service_role`.
+- **Supabase → Auth → URL Configuration:** آدرس سایت و `https://<دامنه>/auth/login/` را اضافه کنید.
+- **ورود ادمین (Supabase):** یک کاربر با ایمیل بسازید و در SQL Editor: `update public.profiles set role='admin' where id = '<uuid>';` سپس در `/admin/login/` با ایمیل و رمز وارد شوید. مهاجرت `20261220_search_products.sql` را هم اجرا کنید (جست‌وجو).
+- **ورود ادمین (حالت نمایشی، بدون Supabase):** رمز مالک فقط در همان مرورگر و همان دامنه ذخیره می‌شود. در Console همان دامنه: `localStorage.setItem("setchi_owner_password_v1", JSON.stringify("رمز-قوی"))` سپس با نام کاربری مالک وارد شوید. روی دامنهٔ دیگر باید دوباره انجام شود. این مرز امنیتی نیست.
+- **فونت:** فایل‌ها در `src/styles/fonts/` هستند و با build در `/_next/static/media/` منتشر می‌شوند؛ مسیر دستی ننویسید.

@@ -5,8 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   clearAdminSession,
+  adminAuthMode,
   getAdminSession,
-  isAdminLoggedIn,
+  refreshAdminSession,
   type AdminSession,
 } from "@/lib/admin-auth";
 
@@ -73,12 +74,20 @@ export default function AdminLayout({
     (pathname.includes("/admin/login") || pathname.endsWith("/login"));
 
   useEffect(() => {
-    const ok = isAdminLoggedIn();
-    setAuthed(ok);
-    setSession(getAdminSession());
-    setReady(true);
-    if (!ok && !isLoginPage) router.replace("/admin/login/");
-    if (ok && isLoginPage) router.replace("/admin/");
+    let alive = true;
+    // Supabase mode: re-validated with the server (JWT + profiles.role); local demo mode: demo session only.
+    void refreshAdminSession().then((s) => {
+      if (!alive) return;
+      const ok = s != null;
+      setAuthed(ok);
+      setSession(getAdminSession());
+      setReady(true);
+      if (!ok && !isLoginPage) router.replace("/admin/login/");
+      if (ok && isLoginPage) router.replace("/admin/");
+    });
+    return () => {
+      alive = false;
+    };
   }, [router, isLoginPage]);
 
   if (!ready) {
@@ -196,7 +205,9 @@ export default function AdminLayout({
       </aside>
       <main className="flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">
         <p role="note" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-          حالت نمایشی: ورود و دسترسی ادمین فقط در همین مرورگر بررسی می‌شود و مرز امنیتی واقعی نیست. برای انتشار واقعی، احراز هویت و مجوز باید سمت سرور (Supabase Auth + RLS) انجام شود.
+          {adminAuthMode() === "supabase"
+            ? "ورود با Supabase Auth و نقش دیتابیس بررسی شد؛ اما داده‌ها و عملیات صفحه‌های این پنل هنوز در حافظهٔ همین مرورگر نگه‌داری می‌شود (نمایشی) و فقط عملیات سمت دیتابیس با RLS/RPC محافظت می‌شوند."
+            : "حالت نمایشی: ورود و دسترسی ادمین فقط در همین مرورگر بررسی می‌شود و مرز امنیتی واقعی نیست. برای انتشار واقعی، Supabase را تنظیم کن (Supabase Auth + RLS)."}
         </p>
         {children}
       </main>

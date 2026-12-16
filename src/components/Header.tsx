@@ -29,11 +29,7 @@ const MORE = [
 function pathActive(pathname: string | null, href: string) {
   if (!pathname) return false;
   if (href === "/") {
-    return (
-      pathname === "/" ||
-      pathname.endsWith("/setchi") ||
-      pathname.endsWith("/setchi/")
-    );
+    return pathname === "/"; // usePathname() already excludes the basePath
   }
   return pathname.includes(href.replace(/\/$/, ""));
 }
@@ -53,6 +49,15 @@ function HeartIcon({ filled }: { filled: boolean }) {
         strokeLinejoin="round"
         d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
       />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden>
+      <circle cx="11" cy="11" r="6.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M20 20l-4.2-4.2" />
     </svg>
   );
 }
@@ -164,6 +169,10 @@ export function Header() {
               ورود
             </Link>
           )}
+
+          <Link href="/search/" className="nav-icon p-2" aria-label="جست‌وجو" title="جست‌وجو">
+            <SearchIcon />
+          </Link>
 
           <Link
             href="/favorites/"

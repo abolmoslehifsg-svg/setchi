@@ -8,6 +8,9 @@
  */
 
 const ITERATIONS = 150_000;
+/** Accept only sane parameters from storage: a tampered record must not be able to hang the tab. */
+const MIN_ITERATIONS = 10_000;
+const MAX_ITERATIONS = 1_000_000;
 const PREFIX = "pbkdf2";
 
 const toB64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -55,9 +58,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
     const enc = new TextEncoder();
     return constantTimeEqual(enc.encode(password), enc.encode(stored));
   }
-  const [, iter, salt, hash] = stored.split("$");
+  const parts = stored.split("$");
+  if (parts.length !== 4) return false;
+  const [, iter, salt, hash] = parts;
+  const iterations = Number(iter);
+  if (!Number.isInteger(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) return false;
   try {
-    const actual = await derive(password, fromB64(salt), Number(iter));
+    const actual = await derive(password, fromB64(salt), iterations);
     return constantTimeEqual(actual, fromB64(hash));
   } catch {
     return false;

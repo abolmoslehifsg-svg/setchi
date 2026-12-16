@@ -1,3 +1,11 @@
+# Update — Phase 10
+- Admin pages still store their data in the browser; Supabase-mode login protects entry only. Migrate pages to RLS/RPC (see Phase 9 comparison). Critical.
+- Search: no trigram index (fine for small catalogs; add `pg_trgm` + GIN when large); not run on a real Supabase/PostgREST (RPC exposure, `categories` read for the filter unverified).
+- Hero artwork is an illustration, not photography — replace `src/assets/hero-outfit.svg` with brand photography when available (admin can also set an image URL/upload).
+- Product images/category tiles still use external Unsplash URLs (SafeImage fallback only).
+- Cloudflare Pages: not deployed/tested; needs build env `NEXT_PUBLIC_BASE_PATH` empty and Supabase redirect URLs for the new domain.
+- No real-browser/mobile visual test performed.
+
 # Update — Phase 9 (status of every earlier item)
 
 Phase status: **implemented but unverified** (no real Supabase access).

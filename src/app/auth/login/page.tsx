@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordField } from "@/components/PasswordField";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -56,8 +57,8 @@ export default function LoginPage() {
 
         <div>
           <label className="mb-1.5 block text-sm font-medium">رمز عبور</label>
-          <input
-            type="password"
+          <PasswordField
+            
             required
             autoComplete="current-password"
             value={password}

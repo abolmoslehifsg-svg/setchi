@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatPrice } from "@/data/products";
-import { loadCatalog } from "@/lib/admin-catalog";
+import { listAdminProducts, type AdminClient } from "@/lib/marketplace/admin-products-client";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   getActiveApprox,
   getSalesSummary,
@@ -25,9 +26,14 @@ export default function AdminDashboard() {
   >([]);
 
   useEffect(() => {
-    const items = loadCatalog();
-    setProductCount(items.length);
-    setStock(items.reduce((a, p) => a + p.stock, 0));
+    // product numbers come from the database only (nothing is read from localStorage)
+    if (isSupabaseConfigured()) {
+      void listAdminProducts(getSupabase() as unknown as AdminClient | null).then((r) => {
+        if (!r.ok) return;
+        setProductCount(r.products.length);
+        setStock(r.products.reduce((a, p) => a + p.variants.filter((v) => v.active).reduce((b, v) => b + Math.max(0, v.quantity - v.reserved), 0), 0));
+      });
+    }
     setVisits(getVisitCount());
     setActive(getActiveApprox());
     const s = getSalesSummary();

@@ -93,12 +93,50 @@ export async function placeServerOrder(sb: RpcClient, r: OrderRequest): Promise<
 
 export type ServerOrderStatus = { status: string; expiresAt: string | null; totalIrr: number } | null;
 
-/** Reads the real status of an order the caller owns (RLS limits the row to its owner). */
+export type OrderReadResult =
+  | { kind: "ok"; order: { id: string; code: string | null; status: string; expiresAt: string | null; totalIrr: number; subtotalIrr: number | null; shippingIrr: number | null } }
+  /** the query succeeded and no row is visible to this user (wrong id/code, or somebody else's order) */
+  | { kind: "not_found" }
+  /** the query itself failed (offline, 5xx, expired session): says NOTHING about whether the order exists */
+  | { kind: "network"; message: string };
+
+const ORDER_COLS = "id, order_code, status, expires_at, grand_total, subtotal, shipping_total";
+
+/**
+ * Reads an order the caller owns by id or by its public code (RLS limits rows to the owner).
+ * Unlike `fetchOrderStatus` it distinguishes "does not exist" from "could not reach the server".
+ */
+export async function readOrder(sb: RpcClient, by: { id: string } | { code: string }): Promise<OrderReadResult> {
+  try {
+    const q = sb.from("orders").select(ORDER_COLS);
+    const { data, error } = await ("id" in by ? q.eq("id", by.id) : q.eq("order_code", by.code.trim().toUpperCase())).maybeSingle();
+    if (error) return { kind: "network", message: error.message };
+    if (!data) return { kind: "not_found" };
+    const d = data as { id: string; order_code?: string | null; status: string; expires_at: string | null; grand_total: number | string; subtotal?: number | string | null; shipping_total?: number | string | null };
+    const opt = (v: unknown) => (v === null || v === undefined || !Number.isSafeInteger(Number(v)) ? null : Number(v));
+    return { kind: "ok", order: { id: d.id, code: d.order_code ?? null, status: d.status, expiresAt: d.expires_at, totalIrr: Number(d.grand_total), subtotalIrr: opt(d.subtotal), shippingIrr: opt(d.shipping_total) } };
+  } catch (e) {
+    return { kind: "network", message: e instanceof Error ? e.message : "network error" };
+  }
+}
+
+/** Reads the real status of an order the caller owns. Returns null when it cannot be read (use `readOrder` to tell why). */
 export async function fetchOrderStatus(sb: RpcClient, orderId: string): Promise<ServerOrderStatus> {
-  const { data, error } = await sb.from("orders").select("status, expires_at, grand_total").eq("id", orderId).maybeSingle();
-  if (error || !data) return null;
-  const d = data as { status: string; expires_at: string | null; grand_total: number | string };
-  return { status: d.status, expiresAt: d.expires_at, totalIrr: Number(d.grand_total) };
+  const r = await readOrder(sb, { id: orderId });
+  return r.kind === "ok" ? { status: r.order.status, expiresAt: r.order.expiresAt, totalIrr: r.order.totalIrr } : null;
+}
+
+/** `readOrder` with a few spaced retries for transient network errors only (not_found is final). */
+/** Retry pacing; mutable only so tests can run without real waiting. */
+export const ORDER_RETRY = { attempts: 3, delayMs: 400 };
+export async function readOrderWithRetry(sb: RpcClient, by: { id: string } | { code: string }, attempts = ORDER_RETRY.attempts, delayMs = ORDER_RETRY.delayMs): Promise<OrderReadResult> {
+  let last: OrderReadResult = { kind: "network", message: "no attempt" };
+  for (let i = 0; i < attempts; i++) {
+    last = await readOrder(sb, by);
+    if (last.kind !== "network") return last;
+    if (i < attempts - 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs * (i + 1)));
+  }
+  return last;
 }
 
 const KEY_STORAGE = "setchi_order_attempt_v1";

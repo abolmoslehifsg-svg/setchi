@@ -71,6 +71,8 @@ export function mapCatalogRows(rows: unknown, stockRows: unknown = []): CatalogM
       if (v.is_active !== true) continue;
       try {
         const price = irrToToman(parseIrr(v.price as number | string)); // the single IRR -> toman conversion
+        // zero-priced variants are not sellable (same rule as the database: price >= 1, create_order and search refuse them)
+        if (price <= 0) { skipped.push({ productId: id, reason: `variant ${str(v.id)} has a zero price` }); continue; }
         const available = stockOf.get(str(v.id)) ?? 0;
         variants.push({ id: str(v.id), size: str(v.size) || NO_SIZE, color: str(v.color) || NO_COLOR, price, available });
       } catch {

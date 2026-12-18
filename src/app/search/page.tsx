@@ -8,7 +8,7 @@ import { getAllCategories } from "@/lib/categories";
 import { searchStorefront, type SearchRpcClient } from "@/lib/marketplace/search-client";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
-  hasSearchCriteria, parseTomanInput, sanitizeQuery, searchLocalProducts, SEARCH_PAGE_SIZE, type SearchFilters,
+  hasSearchCriteria, nextSearchOffset, parseTomanInput, sanitizeQuery, searchLocalProducts, SEARCH_PAGE_SIZE, type SearchFilters,
 } from "@/lib/search";
 
 const DEBOUNCE_MS = 350;
@@ -73,25 +73,49 @@ export default function SearchPage() {
   }), [text, category, size, color, min, max]);
   const filterKey = JSON.stringify(filters);
 
+  /** Filters the DISPLAYED results belong to: "load more" and "retry" always use these, never the (possibly newer) form state. */
+  const shown = useRef<SearchFilters | null>(null);
+  /** Key of the last request that was issued for offset 0 (dedupe: submit + debounce must not fire the same request twice). */
+  const issued = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+
+  /**
+   * Request-generation control: every call takes a new generation number; an answer whose generation is no longer the
+   * latest is dropped, so results always correspond to the newest filters (also across pagination vs filter changes).
+   */
   const run = useCallback(async (f: SearchFilters, offset: number) => {
     const mine = ++seq.current;
-    if (offset === 0) setLoading(true); else setLoadingMore(true);
+    if (offset === 0) { setLoading(true); setMoreError(null); } else { setLoadingMore(true); setMoreError(null); }
     setError(null);
+    let outcome: { products: LiveProduct[]; total: number } | { error: string };
     if (!dbMode) {
       // demo mode: filter the local catalog in memory (no network)
       const all = searchLocalProducts(getAllProducts(false), f);
-      if (mine !== seq.current) return;
-      setResults(all.slice(0, offset + SEARCH_PAGE_SIZE)); setTotal(all.length);
+      outcome = { products: all.slice(0, offset + SEARCH_PAGE_SIZE), total: all.length };
     } else {
       const sb = getSupabase() as unknown as SearchRpcClient | null;
-      if (!sb) { setError("اتصال به سرور پیکربندی نشده است."); setLoading(false); setLoadingMore(false); return; }
-      const r = await searchStorefront(sb, f, offset);
-      if (mine !== seq.current) return; // a newer search started: drop this answer
-      if (!r.ok) setError(r.message);
-      else { setResults((prev) => (offset === 0 ? r.products : [...prev, ...r.products])); setTotal(r.total); }
+      if (!sb) outcome = { error: "اتصال به سرور پیکربندی نشده است." };
+      else {
+        const r = await searchStorefront(sb, f, offset);
+        outcome = r.ok ? { products: r.products, total: r.total } : { error: r.message };
+      }
+    }
+    if (mine !== seq.current) return; // a newer search started: drop this answer
+    if ("error" in outcome) {
+      if (offset === 0) { setError(outcome.error); issued.current = null; } // allow the same search to be retried
+      else setMoreError(outcome.error); // keep the results already shown
+    } else {
+      shown.current = f;
+      if (!dbMode) { setResults(outcome.products); }
+      else setResults((prev) => (offset === 0 ? outcome.products : [...prev, ...outcome.products]));
+      setTotal(outcome.total);
     }
     setSearched(true); setLoading(false); setLoadingMore(false);
   }, [dbMode]);
+
+  const cancelPending = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+  useEffect(() => () => { cancelPending(); seq.current++; }, []);
 
   // debounced search + URL sync (replaceState: no navigation, no extra history entries)
   useEffect(() => {
@@ -105,14 +129,32 @@ export default function SearchPage() {
     if (max) params.set("max", max);
     const qs = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    cancelPending();
     if (!hasSearchCriteria(f)) {
-      seq.current++; setResults([]); setTotal(0); setSearched(false); setLoading(false); setError(null);
+      seq.current++; issued.current = null; shown.current = null;
+      setResults([]); setTotal(0); setSearched(false); setLoading(false); setLoadingMore(false); setError(null); setMoreError(null);
       return;
     }
+    if (issued.current === filterKey) return; // this exact search was already started (e.g. by pressing Enter)
     setLoading(true);
-    const t = setTimeout(() => void run(f, 0), DEBOUNCE_MS);
-    return () => clearTimeout(t);
+    timer.current = setTimeout(() => { timer.current = null; issued.current = filterKey; void run(f, 0); }, DEBOUNCE_MS);
+    return cancelPending;
   }, [filterKey, category, size, min, max, run]);
+
+  /** Enter / retry: runs NOW, cancels the pending debounce, and never repeats a search that is already in flight or shown. */
+  const searchNow = (force = false) => {
+    cancelPending();
+    if (!hasSearchCriteria(filters)) return;
+    if (!force && issued.current === filterKey) return;
+    issued.current = filterKey;
+    void run(filters, 0);
+  };
+  const loadMore = () => {
+    const f = shown.current;
+    const off = nextSearchOffset(results.length, total);
+    if (!f || off === null || loadingMore) return;
+    void run(f, off);
+  };
 
   const clearAll = () => { setText(""); setCategory(""); setSize(""); setColor(""); setMin(""); setMax(""); inputRef.current?.focus(); };
   const hasFilters = Boolean(category || size || color || min || max);
@@ -122,7 +164,7 @@ export default function SearchPage() {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" dir="rtl">
       <h1 className="mb-4 text-2xl font-bold">جست‌وجو</h1>
 
-      <form role="search" onSubmit={(e) => { e.preventDefault(); void run(filters, 0); }} className="mb-3">
+      <form role="search" onSubmit={(e) => { e.preventDefault(); searchNow(); }} className="mb-3">
         <label htmlFor="site-search" className="sr-only">جست‌وجوی محصولات</label>
         <div className="relative">
           <input
@@ -191,7 +233,7 @@ export default function SearchPage() {
       ) : error ? (
         <div className="rounded-2xl border border-dashed border-red-300 p-10 text-center" role="alert">
           <p className="mb-4 text-red-600">{error}</p>
-          <button type="button" onClick={() => void run(filters, 0)} className="btn btn-outline px-5 py-2 text-sm">تلاش دوباره</button>
+          <button type="button" onClick={() => searchNow(true)} className="btn btn-outline px-5 py-2 text-sm">تلاش دوباره</button>
         </div>
       ) : searched && results.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] p-10 text-center">
@@ -220,12 +262,16 @@ export default function SearchPage() {
               </li>
             ))}
           </ul>
-          {results.length < total && (
+          {moreError && <p className="mt-6 text-center text-sm text-red-600" role="alert">{moreError}</p>}
+          {nextSearchOffset(results.length, total) !== null && (
             <div className="mt-8 text-center">
-              <button type="button" disabled={loadingMore} onClick={() => void run(filters, results.length)} className="btn btn-outline px-6 py-2 text-sm disabled:opacity-60">
-                {loadingMore ? "…" : "نمایش بیشتر"}
+              <button type="button" disabled={loadingMore} onClick={loadMore} className="btn btn-outline px-6 py-2 text-sm disabled:opacity-60">
+                {loadingMore ? "…" : moreError ? "تلاش دوباره" : "نمایش بیشتر"}
               </button>
             </div>
+          )}
+          {results.length < total && nextSearchOffset(results.length, total) === null && (
+            <p className="mt-8 text-center text-xs text-[var(--secondary)]">برای دیدن نتایج دقیق‌تر، عبارت یا فیلترها را محدودتر کن.</p>
           )}
         </>
       )}

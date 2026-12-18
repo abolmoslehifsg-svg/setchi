@@ -68,6 +68,12 @@ returns boolean language sql stable security definer set search_path = public as
   );
 $$;
 
+-- Public visibility: the seller is approved (any caller). seller_is_approved() above additionally requires ownership (write side).
+create or replace function public.seller_is_listed(sid uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select exists(select 1 from public.sellers where id = sid and status = 'approved');
+$$;
+
 -- Named drops only (does not remove foreign/custom policies)
 drop policy if exists profiles_select_own on public.profiles;
 drop policy if exists profiles_update_own on public.profiles;
@@ -84,6 +90,8 @@ drop policy if exists product_variants_read on public.product_variants;
 drop policy if exists product_variants_write on public.product_variants;
 drop policy if exists inventory_read on public.inventory;
 drop policy if exists inventory_write on public.inventory;
+drop policy if exists inventory_insert on public.inventory;
+drop policy if exists inventory_update on public.inventory;
 drop policy if exists carts_own on public.carts;
 drop policy if exists cart_items_own on public.cart_items;
 drop policy if exists orders_own on public.orders;
@@ -160,7 +168,10 @@ create trigger sellers_guard_protected_columns
 
 -- Products
 create policy products_read_active on public.products
-  for select using (status = 'active' or public.owns_seller(seller_id) or public.is_admin());
+  for select using (
+    (status = 'active' and public.seller_is_listed(seller_id))
+    or public.owns_seller(seller_id) or public.is_admin()
+  );
 create policy products_seller_write on public.products
   for insert with check (
     public.is_admin()
@@ -187,7 +198,8 @@ create policy product_images_read on public.product_images
     public.is_admin()
     or exists (
       select 1 from public.products p
-      where p.id = product_id and (p.status = 'active' or public.owns_seller(p.seller_id))
+      where p.id = product_id
+        and (public.owns_seller(p.seller_id) or (p.status = 'active' and public.seller_is_listed(p.seller_id)))
     )
   );
 create policy product_images_write on public.product_images
@@ -210,7 +222,10 @@ create policy product_variants_read on public.product_variants
     or exists (
       select 1 from public.products p
       where p.id = product_id
-        and (public.owns_seller(p.seller_id) or (p.status = 'active' and product_variants.is_active))
+        and (
+          public.owns_seller(p.seller_id)
+          or (p.status = 'active' and product_variants.is_active and public.seller_is_listed(p.seller_id))
+        )
     )
   );
 create policy product_variants_write on public.product_variants
@@ -236,13 +251,22 @@ create policy inventory_read on public.inventory
       where v.id = variant_id and public.owns_seller(p.seller_id)
     )
   );
-create policy inventory_write on public.inventory
-  for all using (
+create policy inventory_insert on public.inventory
+  for insert with check (
     public.is_admin()
     or (public.is_not_banned() and exists (
       select 1 from public.product_variants v
       join public.products p on p.id = v.product_id
-      where v.id = variant_id and public.seller_is_approved(p.seller_id)
+      where v.id = variant_id and public.seller_is_approved(p.seller_id) and public.owns_seller(p.seller_id)
+    ))
+  );
+create policy inventory_update on public.inventory
+  for update using (
+    public.is_admin()
+    or (public.is_not_banned() and exists (
+      select 1 from public.product_variants v
+      join public.products p on p.id = v.product_id
+      where v.id = variant_id and public.seller_is_approved(p.seller_id) and public.owns_seller(p.seller_id)
     ))
   )
   with check (
@@ -250,9 +274,10 @@ create policy inventory_write on public.inventory
     or (public.is_not_banned() and exists (
       select 1 from public.product_variants v
       join public.products p on p.id = v.product_id
-      where v.id = variant_id and public.seller_is_approved(p.seller_id)
+      where v.id = variant_id and public.seller_is_approved(p.seller_id) and public.owns_seller(p.seller_id)
     ))
   );
+-- No DELETE policy on purpose: stock rows are never deleted through the API (deactivate the variant instead).;
 
 create policy carts_own on public.carts
   for all
@@ -399,7 +424,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
       and (p_category is null or c.slug = p_category)
       and exists (
         select 1 from public.product_variants v
-        where v.product_id = pr.id and v.is_active
+        where v.product_id = pr.id and v.is_active and v.price > 0
           and (p_color is null or public.fa_norm(v.color) = public.fa_norm(p_color))
           and (p_size is null or upper(v.size) = upper(p_size))
           and (p_min_price is null or v.price >= p_min_price)
@@ -418,7 +443,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
   from hits
   order by rank, created_at desc, id
   limit least(greatest(coalesce(p_limit, 12), 1), 48)
-  offset greatest(coalesce(p_offset, 0), 0)
+  offset least(greatest(coalesce(p_offset, 0), 0), 1000)  -- hard cap: deep offsets cannot be used to force huge scans
 $$;
 
 revoke all on function public.search_storefront_products(text, text, text, text, bigint, bigint, int, int) from public;
@@ -426,3 +451,10 @@ grant execute on function public.search_storefront_products(text, text, text, te
 revoke all on function public.fa_norm(text) from public;
 grant execute on function public.fa_norm(text) to anon, authenticated;
 
+-- Definer functions that API callers must not (or need not) execute directly. Trigger functions are never called by clients.
+revoke all on function public.claim_seller_role() from public, anon;
+grant execute on function public.claim_seller_role() to authenticated;
+revoke all on function public.register_seller(text, text, text, text, text) from public, anon;
+grant execute on function public.register_seller(text, text, text, text, text) to authenticated;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.sellers_guard_protected_columns() from public, anon, authenticated;

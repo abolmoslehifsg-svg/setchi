@@ -25,6 +25,18 @@ export const USER_AUTH_EVENT = "setchi-user-auth-changed";
 const MIN_PASSWORD = 6;
 const norm = (u: string) => u.trim().replace(/^@/, "").toLowerCase();
 
+/**
+ * PASSWORD POLICY (one rule for register and login): a password is used EXACTLY as typed — no trimming, no case or
+ * Unicode folding — because silently changing a secret makes registration and login disagree.
+ * Backward compatibility: earlier versions trimmed the password at registration only, so an old account whose password
+ * was typed with surrounding spaces holds the trimmed value. Login therefore also accepts the trimmed form, and only
+ * that one extra candidate (never anything looser).
+ */
+export const passwordCandidates = (typed: string): string[] => {
+  const t = typed.trim();
+  return t === typed ? [typed] : [typed, t];
+};
+
 function listUsers(): UserAccount[] {
   return readList<UserAccount>(USERS_KEY).filter((u) => u?.username);
 }
@@ -40,13 +52,13 @@ export async function registerUser(
   displayName?: string
 ): Promise<AuthResult> {
   const u = norm(username);
-  const p = password.trim();
+  const p = password; // exactly as typed (see PASSWORD POLICY)
   const name = (displayName || username).trim() || u;
 
   if (!u) return { ok: false, error: "نام کاربری لازم است" };
   if (u.length < 3) return { ok: false, error: "نام کاربری حداقل ۳ کاراکتر باشد" };
   if (!/^[a-z0-9._-]+$/i.test(u)) return { ok: false, error: "فقط حروف لاتین، عدد و . _ - مجاز است" };
-  if (p.length < MIN_PASSWORD) return { ok: false, error: `رمز حداقل ${MIN_PASSWORD} کاراکتر باشد` };
+  if (p.length < MIN_PASSWORD || !p.trim()) return { ok: false, error: `رمز حداقل ${MIN_PASSWORD} کاراکتر باشد` };
 
   const list = listUsers();
   if (list.some((a) => norm(a.username) === u)) return { ok: false, error: "این نام کاربری قبلاً ثبت شده" };
@@ -63,11 +75,17 @@ export async function loginUser(username: string, password: string): Promise<Aut
   const u = norm(username);
   const list = listUsers();
   const i = list.findIndex((a) => norm(a.username) === u);
-  if (i < 0 || !(await verifyPassword(password, list[i].password))) {
+  let matched: string | null = null;
+  if (i >= 0) {
+    for (const cand of passwordCandidates(password)) {
+      if (await verifyPassword(cand, list[i].password)) { matched = cand; break; }
+    }
+  }
+  if (i < 0 || matched === null) {
     return { ok: false, error: "نام کاربری یا رمز اشتباه است" };
   }
   if (!isHashed(list[i].password)) {
-    list[i] = { ...list[i], password: await hashPassword(password) };
+    list[i] = { ...list[i], password: await hashPassword(matched) }; // legacy plaintext -> hash of the value that matched
     writeJson(USERS_KEY, list);
   }
   const session = { username: list[i].username, displayName: list[i].displayName || list[i].username };

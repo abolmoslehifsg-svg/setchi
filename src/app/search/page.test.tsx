@@ -179,4 +179,64 @@ describe("search page — database mode (fake client, NOT a real Supabase)", () 
     const rpcs = h.s.log.filter((l) => l.kind === "rpc").map((l) => (l.detail as { args: { p_offset: number } }).args.p_offset);
     expect(rpcs).toEqual([0, 1]);
   });
+
+  const rpcArgs = () => h.s.log.filter((l) => l.kind === "rpc").map((l) => (l.detail as { args: Record<string, unknown> }).args);
+  const submit = () => act(async () => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  const ready = () => { h.s.rpcResult = { data: [{ product_id: P, total_count: 1 }], error: null }; h.s.rows = [row]; h.s.stock = [{ variant_id: V, product_id: P, available: 2 }]; };
+
+  it("pressing Enter during the debounce window sends exactly ONE request (no submit + debounce duplicate)", async () => {
+    ready();
+    await type("هودی"); await submit(); await sleep(500);
+    expect(rpcArgs()).toHaveLength(1);
+    expect(cards()).toHaveLength(1);
+    await submit(); await sleep(100); // Enter again on an unchanged, already shown search: no repeat
+    expect(rpcArgs()).toHaveLength(1);
+  });
+  it("retry after an error DOES repeat the same search (force)", async () => {
+    h.s.rpcResult = { data: [], error: { message: "boom" } };
+    await type("هودی"); await sleep(450);
+    expect(rpcArgs()).toHaveLength(1);
+    ready();
+    await act(async () => { (el.querySelector('[role="alert"] button') as HTMLButtonElement).click(); }); await sleep(50);
+    expect(rpcArgs()).toHaveLength(2);
+  });
+  it("changing a filter while 'load more' is in flight: the late page is dropped and the list restarts at offset 0", async () => {
+    h.s.rpcResult = { data: [{ product_id: P, total_count: 30 }], error: null }; h.s.rows = [row]; h.s.stock = [{ variant_id: V, product_id: P, available: 2 }];
+    await type("هودی"); await sleep(450);
+    h.s.rpcDelay = 200;
+    const more = [...el.querySelectorAll("button")].find((b) => b.textContent === "نمایش بیشتر") as HTMLButtonElement;
+    await act(async () => more.click()); // page 2 in flight (200 ms)
+    h.s.rpcDelay = 0; h.s.rpcResult = { data: [], error: null };
+    await type("هودیی"); await sleep(600);
+    expect(cards()).toHaveLength(0);
+    expect(el.textContent).toContain("نتیجه‌ای پیدا نشد");
+    const offs = rpcArgs().map((a) => a.p_offset);
+    expect(offs[offs.length - 1]).toBe(0); // the new search starts from the first page
+  });
+  it("'load more' uses the filters of the DISPLAYED results, not text typed afterwards", async () => {
+    h.s.rpcResult = { data: [{ product_id: P, total_count: 30 }], error: null }; h.s.rows = [row]; h.s.stock = [{ variant_id: V, product_id: P, available: 2 }];
+    await type("هودی"); await sleep(450);
+    await type("چیز دیگر"); // typed, debounce not fired yet
+    const more = [...el.querySelectorAll("button")].find((b) => b.textContent === "نمایش بیشتر");
+    expect(more).toBeUndefined(); // the list is replaced by the loading state while the new text is pending: no mixed pagination
+  });
+  it("a failed 'load more' keeps the results already shown and offers retry", async () => {
+    h.s.rpcResult = { data: [{ product_id: P, total_count: 30 }], error: null }; h.s.rows = [row]; h.s.stock = [{ variant_id: V, product_id: P, available: 2 }];
+    await type("هودی"); await sleep(450);
+    h.s.rpcResult = { data: [], error: { message: "boom" } };
+    const more = [...el.querySelectorAll("button")].find((b) => b.textContent === "نمایش بیشتر") as HTMLButtonElement;
+    await act(async () => more.click()); await sleep(50);
+    expect(cards()).toHaveLength(1);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain("جست‌وجو انجام نشد");
+  });
+  it("never requests an offset beyond the cap", async () => {
+    h.s.rpcResult = { data: [{ product_id: P, total_count: 100000 }], error: null }; h.s.rows = [row]; h.s.stock = [{ variant_id: V, product_id: P, available: 2 }];
+    await type("هودی"); await sleep(450);
+    for (let i = 0; i < 3; i++) {
+      const more = [...el.querySelectorAll("button")].find((b) => b.textContent === "نمایش بیشتر") as HTMLButtonElement | undefined;
+      if (!more) break;
+      await act(async () => more.click()); await sleep(20);
+    }
+    expect(Math.max(...rpcArgs().map((a) => a.p_offset as number))).toBeLessThanOrEqual(480);
+  });
 });

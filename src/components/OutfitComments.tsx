@@ -76,14 +76,18 @@ export function OutfitComments({ outfitId }: Props) {
 
   const vote = (c: StyleComment, v: 1 | -1) => {
     if (!user) return;
-    setCommentVote(c.id, user.username, v);
+    const r = setCommentVote(c.id, user.username, v);
+    if (!r.ok) setError(r.error || "ثبت رأی ناموفق بود");
+    else setError("");
     refresh();
   };
 
   const remove = (c: StyleComment) => {
     if (!user) return;
     if (!confirm("این نظر حذف شود؟")) return;
-    deleteComment(c.id, user.username);
+    const r = deleteComment(c.id, user.username);
+    if (!r.ok) setError(r.error || "حذف ناموفق بود");
+    else setError("");
     refresh();
   };
 

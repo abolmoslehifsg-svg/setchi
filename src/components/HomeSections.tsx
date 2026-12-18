@@ -4,6 +4,7 @@ import { safeHref } from "@/lib/safe-url";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "@/components/SafeImage";
+import { AboutImage } from "@/components/AboutImage";
 import { OutfitCard } from "@/components/OutfitCard";
 import { Reveal } from "@/components/Reveal";
 import { outfits } from "@/data/outfits";
@@ -143,13 +144,7 @@ export function HomeSections() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           <Reveal>
             <div className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-[var(--muted)] hover-lift">
-              <Image
-                src={c.aboutImage}
-                alt={c.brandName}
-                fill
-                className="object-cover transition-transform duration-700 hover:scale-[1.03]"
-                sizes="(max-width: 1024px) 100vw, 50vw"
-              />
+              <AboutImage src={c.aboutImage} alt={c.brandName || "درباره ستچی"} />
             </div>
           </Reveal>
           <Reveal delay={120}>

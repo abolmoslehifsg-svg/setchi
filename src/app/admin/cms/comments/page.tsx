@@ -15,6 +15,7 @@ export default function CmsCommentsAdmin() {
   const [list, setList] = useState<StyleComment[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [q, setQ] = useState("");
+  const [notice, setNotice] = useState("");
 
   const refresh = () => setList(listAllComments());
   useEffect(() => {
@@ -34,7 +35,8 @@ export default function CmsCommentsAdmin() {
 
   const bulkDel = () => {
     if (!selected.length || !confirm(`حذف ${selected.length} دیدگاه؟`)) return;
-    adminDeleteComments(selected);
+    const n = adminDeleteComments(selected);
+    setNotice(n === selected.length ? "" : n === 0 ? "حذف ناموفق بود؛ هیچ دیدگاهی حذف نشد." : `فقط ${n} از ${selected.length} دیدگاه حذف شد.`);
     setSelected([]);
     refresh();
   };
@@ -46,6 +48,8 @@ export default function CmsCommentsAdmin() {
         <p className="text-sm text-[var(--secondary)]">
           مدیریت نظرات روی استایل و محصول — شبیه Comments وردپرس
         </p>
+        <p className="text-xs text-[var(--secondary)] mt-1">توجه: نظرها فقط در حافظه‌ی همین مرورگر ذخیره می‌شوند (نه روی سرور) و برای بازدیدکنندگان دیگر دیده نمی‌شوند.</p>
+        {notice && <p role="alert" className="mt-2 text-sm text-red-600">{notice}</p>}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -119,7 +123,8 @@ export default function CmsCommentsAdmin() {
                         className="text-red-600"
                         onClick={() => {
                           if (confirm("حذف این دیدگاه و ریپلای‌های مستقیم؟")) {
-                            adminDeleteComment(c.id);
+                            const r = adminDeleteComment(c.id);
+                            setNotice(r.ok ? "" : r.error || "حذف ناموفق بود");
                             refresh();
                           }
                         }}

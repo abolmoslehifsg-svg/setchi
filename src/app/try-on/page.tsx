@@ -176,6 +176,7 @@ export default function TryOnPage() {
           <p className="mt-3 text-[var(--secondary)] leading-relaxed">
             فقط محصولات قابل سفارش؛ قبل از افزودن به سبد سایز و رنگ واقعی را انتخاب کن.
           </p>
+          <p className="mt-1 text-xs text-[var(--secondary)]">این صفحه قطعات را کنار هم می‌چیند؛ پرو مجازی روی تصویر بدن تو نیست.</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">

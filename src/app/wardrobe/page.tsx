@@ -168,6 +168,7 @@ export default function WardrobePage() {
           <p className="text-xs tracking-widest text-[var(--accent)] uppercase mb-1">Smart Wardrobe</p>
           <h1 className="text-3xl font-bold">کمد من</h1>
           <p className="mt-2 text-[var(--secondary)] text-sm">اول نوع لباس را انتخاب کن، بعد گروهی آپلود کن. بعداً قابل ویرایش است.</p>
+          <p className="mt-1 text-xs text-[var(--secondary)]">کمد و ستِ ذخیره‌شده فقط در حافظه‌ی همین مرورگر می‌مانند (نه روی سرور و نه روی حساب تو)؛ برای جابه‌جایی، پشتیبان بگیر.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input ref={bulkRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => onBulkFiles(e.target.files)} />

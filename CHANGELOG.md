@@ -1,3 +1,39 @@
+# CHANGELOG — Phase 12 (Supabase-backed admin product management)
+
+- **Removed** `src/lib/admin-catalog.ts` and every localStorage product path: admin products, price/stock edits, category discounts and CSV import now go to PostgreSQL. Without Supabase the admin pages show a clear notice and write nothing. Demo storefront (`getAllProducts`) no longer reads the old `setchi_catalog_v1` key; it was removed from backup `DATA_KEYS` (old backups' key is reported as ignored). The local price-history/"sell 1"/reset features were removed (they could not be fed by a database).
+- **Migration `20261223_admin_products.sql`:** `_admin_guard()` (role from `profiles`), RPCs `admin_save_product` (one transaction: product, variants, inventory, images; full validation; idempotent by product id), `admin_set_product_status`, `admin_delete_product` (archive when ordered), `admin_bulk_price` (results are whole toman), `admin_list_orphan_images`; `product_images.storage_path`; bucket `product-images` + admin-only Storage policies; EXECUTE only for `authenticated` (anon none; guard function none).
+- **New code:** `src/lib/admin-products-model.ts` (pure model/validation/errors), `src/lib/admin-csv.ts` (pure CSV parser), `src/lib/marketplace/admin-products-client.ts` (data layer: RPC, upload + cleanup strategy, in-flight guard), rewritten `src/app/admin/products/page.tsx`, `pricing/page.tsx`, dashboard counts from the database.
+- **Tests:** `supabase/tests/admin-products.test.ts` (24), `admin-roundtrip.test.ts` (6), `src/lib/marketplace/admin-products-client.test.ts` (18), `src/app/admin/products/page.test.tsx` (7), `src/lib/csv-import.test.ts` rewritten for the pure parser (old merge assertions moved to client/round-trip tests), `use-live-catalog.test.tsx` demo-mode test inverted on purpose (leftover local catalog is now ignored), `storefront.test.ts` applies migration 23 and extends the EXECUTE allow-list.
+- Docs: `ADMIN_PRODUCTS.md`.
+
+# CHANGELOG — Phase 11 (integrity, recovery and quality overhaul)
+
+## Database (new migrations: `20261221_integrity_hardening.sql`, `20261222_search_indexes.sql`; `rls.sql`/`commerce.sql`/`schema.sql` updated)
+- Inventory: seller `DELETE` removed (policies split into insert/update; no delete policy); trigger now covers INSERT/UPDATE/DELETE: refuses deleting rows with reservations (also for the operator), direct API deletes, changing `variant_id`, touching `reserved`, `quantity < reserved`.
+- Public read policies (products/images/variants) require the seller to be **approved** (`seller_is_listed`) — suspended/rejected sellers vanish from direct API reads, the stock view and search; owner/admin still see their rows.
+- Zero-price rule: **rejected** — `product_variants.price between 1 and …` and `order_items.unit_price > 0` (`NOT VALID`, so legacy rows don't block the migration), `create_order` refuses zero-priced variants, search ignores them.
+- All SECURITY DEFINER functions pinned to `search_path = public, pg_temp`; explicit REVOKE/GRANT allow-lists (`claim_seller_role`, `register_seller` only for authenticated; trigger functions not callable). `app_migrations` is RLS-protected and not readable by API roles.
+- Search: offset hard-capped at 1000 server-side; indexes for the access patterns (+ optional guarded `pg_trgm` index).
+
+## Frontend
+- Checkout: cart and idempotency key are cleared only after the order was read back from the server; a recovery record (`setchi_last_order_v1`) is stored first; failed status read keeps everything and shows the code with a retry button; refresh restores the confirmation; order lookup by code/id in the empty cart.
+- Catalog mapper drops zero-priced variants (same rule as the DB).
+- Wardrobe IndexedDB: writes resolve on transaction `complete`; abort/error handled; localStorage backup removed only after commit.
+- Backup/restore: format+version validation before any change, merge vs full restore, rollback on partial failure, safety snapshot, accurate messages; admin UI shows failures as errors.
+- Comments: every operation returns the true persistence result; UI shows failures; input cleaned; malformed stored records ignored. Notice that comments are browser-local.
+- Customer (local demo) password: one exact-as-typed policy; legacy trimmed hashes still work.
+- Wardrobe engine: order-independent scoring, shoes/outer layers that clash are left out (explicit thresholds), deterministic ordering, safe on missing data.
+- Search page: duplicate request (Enter + debounce) removed, generation control drops stale answers, load-more uses the displayed filters, failed load-more keeps results, offset capped; demo filters follow the same variant-level semantics as SQL.
+- About image: local fallback illustration (`src/assets/about-store.svg`), default content no longer depends on an external host.
+- Admin (Supabase mode): session re-validated on focus/visibility/every 5 min, fails closed.
+- Honest UI notes on favorites, wardrobe, style assistant, try-on.
+
+## Breaking changes / migration requirements
+- Upgrade databases: re-run `rls.sql` and `commerce.sql` (they carry `create_order` with the price rule), then the migrations in order; `20261221` and `20261222` last. See MIGRATION_GUIDE.
+- Sellers can no longer delete inventory rows (delete the variant instead; refused when it was ever ordered).
+- Zero-priced variants become non-sellable.
+- Local demo accounts: no change needed.
+
 # CHANGELOG — Phase 10 (admin login, password toggle, hero, search, fonts)
 
 ## Fixed / added

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAllProducts, LiveProduct, products as seedProducts } from "@/data/products";
 import { CATALOG_UPDATED_EVENT, CATEGORIES_UPDATED_EVENT } from "@/lib/catalog-storage";
 import { BUILTIN_CATEGORIES, Category, getAllCategories } from "@/lib/categories";
@@ -21,12 +21,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Database mode (Supabase configured): products come ONLY from the database; localStorage/sample data is not read
- * or mixed in. Demo mode: the bundled sample catalog + admin edits in localStorage, as before.
+ * or mixed in. Demo mode: the bundled sample catalog only.
+ * The hook re-reads the database when an admin write dispatches CATALOG_UPDATED_EVENT; a newer load always wins over an older, slower one.
  */
 function useDbCatalog(productId?: string): CatalogState {
   const [tick, setTick] = useState(0);
   const [state, setState] = useState<Omit<CatalogState, "reload">>({ products: [], ready: false, error: null, source: "db" });
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  /** true when the next load was triggered by an admin write: keep showing the current products instead of blanking them */
+  const silent = useRef(false);
+
+  // An admin mutation (same tab) announces itself with CATALOG_UPDATED_EVENT: re-read the database.
+  useEffect(() => {
+    const onUpdated = () => { silent.current = true; setTick((t) => t + 1); };
+    window.addEventListener(CATALOG_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(CATALOG_UPDATED_EVENT, onUpdated);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -35,7 +45,9 @@ function useDbCatalog(productId?: string): CatalogState {
       setState({ products: [], ready: true, error: null, source: "db" });
       return;
     }
-    setState((s) => ({ ...s, ready: false, error: null }));
+    const quiet = silent.current;
+    silent.current = false;
+    if (!quiet) setState((s) => ({ ...s, ready: false, error: null }));
     const sb = getSupabase() as unknown as CatalogClient | null;
     if (!sb) {
       setState({ products: [], ready: true, error: "اتصال به سرور پیکربندی نشده است.", source: "db" });

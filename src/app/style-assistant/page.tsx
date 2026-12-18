@@ -120,6 +120,7 @@ export default function StyleAssistantPage() {
       <div className="text-center mb-8">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">دستیار استایل</h1>
         <p className="mt-2 text-[var(--secondary)]">دو راه داری: از کمد خودت، یا از کاتالوگ ستچی</p>
+        <p className="mt-1 text-xs text-[var(--secondary)]">پیشنهادها با قواعد ثابت (رنگ، سبک، فصل، موقعیت) ساخته می‌شوند؛ هوش مصنوعی یا یادگیری از رفتار تو در کار نیست.</p>
       </div>
 
       <div className="mb-10 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 sm:p-6">

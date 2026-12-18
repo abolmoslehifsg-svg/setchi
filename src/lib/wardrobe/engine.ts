@@ -16,15 +16,40 @@ const CAT_F: Record<WardrobeCategory, number> = {
   shirt: 2, jacket: 2, pants: 1, jeans: 1, sweater: 1, tshirt: 0, hoodie: 0, shorts: 0, shoes: 1, accessories: 1,
 };
 
-function colorsOk(a: string, b: string): boolean {
-  if (a === b || NEUTRAL.has(a) || NEUTRAL.has(b)) return true;
-  const pairs: Record<string, string[]> = {
-    navy: ["white", "beige", "gray", "blue"], olive: ["beige", "brown", "black", "white"],
-    blue: ["white", "navy", "gray", "beige"], green: ["beige", "brown", "black", "white"],
-    red: ["black", "white", "navy", "gray"],
-  };
-  return (pairs[a] || []).includes(b) || (pairs[b] || []).includes(a);
+const canon = (c: unknown): string => (typeof c === "string" ? c.trim().toLowerCase() : "");
+
+/** Explicit (undirected) compatibility list for non-neutral colours; neutrals go with everything. */
+const PAIR_LIST: [string, string[]][] = [
+  ["navy", ["white", "beige", "gray", "blue"]],
+  ["olive", ["beige", "brown", "black", "white"]],
+  ["blue", ["white", "navy", "gray", "beige"]],
+  ["green", ["beige", "brown", "black", "white"]],
+  ["red", ["black", "white", "navy", "gray"]],
+];
+/** Symmetric by construction: a pair listed in either direction is stored in both. */
+const COMPAT = (() => {
+  const m = new Map<string, Set<string>>();
+  const add = (x: string, y: string) => { if (!m.has(x)) m.set(x, new Set()); m.get(x)!.add(y); };
+  for (const [a, list] of PAIR_LIST) for (const b of list) { add(a, b); add(b, a); }
+  return m;
+})();
+
+/**
+ * Symmetric colour compatibility: colorsCompatible(a, b) === colorsCompatible(b, a) for every input.
+ * A missing / non-string / empty colour is UNKNOWN and never counts as compatible (it cannot be judged).
+ */
+export function colorsCompatible(a: unknown, b: unknown): boolean {
+  const x = canon(a), y = canon(b);
+  if (!x || !y) return false;
+  if (x === y || NEUTRAL.has(x) || NEUTRAL.has(y)) return true;
+  return COMPAT.get(x)?.has(y) ?? false;
 }
+const colorsOk = colorsCompatible;
+const isNeutral = (c: unknown) => NEUTRAL.has(canon(c));
+
+/** Minimum fit for optional pieces: below this the piece is left OUT of the outfit instead of being forced in. */
+export const MIN_SHOE_SCORE = 12;
+export const MIN_OUTER_SCORE = 12;
 
 export interface GeneratedOutfit {
   items: WardrobeItem[];
@@ -39,10 +64,11 @@ export function scoreOutfitItems(items: WardrobeItem[], prefs: WardrobePrefs) {
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       pairs++;
-      if (colorsOk(items[i].mainColor, items[j].mainColor)) hits++;
-      for (const sc of items[i].secondaryColors || []) {
-        if (colorsOk(sc, items[j].mainColor)) hits += 0.5;
-      }
+      // order independent: secondary colours of BOTH items are checked against the other item's main colour
+      let pairHit = colorsOk(items[i].mainColor, items[j].mainColor) ? 1 : 0;
+      for (const sc of items[i].secondaryColors || []) if (colorsOk(sc, items[j].mainColor)) pairHit += 0.5;
+      for (const sc of items[j].secondaryColors || []) if (colorsOk(sc, items[i].mainColor)) pairHit += 0.5;
+      hits += Math.min(1, pairHit);
     }
   }
   const ratio = pairs ? hits / pairs : 0;
@@ -104,8 +130,8 @@ export function scoreOutfitItems(items: WardrobeItem[], prefs: WardrobePrefs) {
 
   let prefC = 0;
   for (const i of items) {
-    if (prefs.dislikedColors.includes(i.mainColor)) prefC -= 18;
-    if (prefs.preferredColors.includes(i.mainColor)) prefC += 8;
+    if ((prefs.dislikedColors ?? []).includes(i.mainColor)) prefC -= 18;
+    if ((prefs.preferredColors ?? []).includes(i.mainColor)) prefC += 8;
   }
   const loud = items.filter((i) => i.pattern && i.pattern !== "solid").length;
   const pat = loud >= 3 ? -8 : loud === 2 ? -2 : 4;
@@ -127,15 +153,21 @@ export function scoreOutfitItems(items: WardrobeItem[], prefs: WardrobePrefs) {
   return { score, explanationFa: reasons.slice(0, 4).join(" · "), reasons };
 }
 
+const byId = (a: WardrobeItem, b: WardrobeItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** Best shoe, or null when none is compatible enough (an outfit without shoes beats one with a clashing pair). */
 function bestShoe(shoes: WardrobeItem[], top: WardrobeItem, bottom: WardrobeItem) {
-  let best: WardrobeItem | null = null, bestSc = -999;
-  for (const sh of shoes) {
+  let best: WardrobeItem | null = null, bestSc = -Infinity;
+  for (const sh of [...shoes].sort(byId)) {
+    const withTop = colorsOk(sh.mainColor, top.mainColor);
+    const withBottom = colorsOk(sh.mainColor, bottom.mainColor);
+    if (!withTop && !withBottom) continue; // clashes with both: never suggested, even if it is the only shoe
     let sc = 0;
-    if (colorsOk(sh.mainColor, top.mainColor)) sc += 22;
-    if (colorsOk(sh.mainColor, bottom.mainColor)) sc += 18;
-    if (NEUTRAL.has(sh.mainColor)) sc += 12;
+    if (withTop) sc += 22;
+    if (withBottom) sc += 18;
+    if (isNeutral(sh.mainColor)) sc += 12;
     if (sh.style === top.style || sh.style === bottom.style) sc += 8;
-    if (sc > bestSc) { bestSc = sc; best = sh; }
+    if (sc >= MIN_SHOE_SCORE && sc > bestSc) { bestSc = sc; best = sh; }
   }
   return best;
 }
@@ -143,19 +175,20 @@ function bestShoe(shoes: WardrobeItem[], top: WardrobeItem, bottom: WardrobeItem
 function bestOuter(outers: WardrobeItem[], top: WardrobeItem, prefs: WardrobePrefs) {
   if (!outers.length) return null;
   if (prefs.season === "summer") return null;
-  let best: WardrobeItem | null = null, bestSc = -999;
-  for (const j of outers) {
-    let sc = 0;
-    if (colorsOk(j.mainColor, top.mainColor) || NEUTRAL.has(j.mainColor)) sc += 20;
+  let best: WardrobeItem | null = null, bestSc = -Infinity;
+  for (const j of [...outers].sort(byId)) {
+    // same rule as shoes: a layer that clashes with the top is left out, style/season alone cannot rescue it
+    if (!colorsOk(j.mainColor, top.mainColor)) continue;
+    let sc = 20;
     for (const scc of top.secondaryColors || []) {
       if (colorsOk(j.mainColor, scc)) sc += 8;
     }
     if (prefs.style && j.style === prefs.style) sc += 10;
     if (prefs.season && (j.season === prefs.season || j.season === "all")) sc += 8;
     if (j.pattern && j.pattern !== "solid" && top.pattern && top.pattern !== "solid") sc -= 6;
-    if (sc > bestSc) { bestSc = sc; best = j; }
+    if (sc >= MIN_OUTER_SCORE && sc > bestSc) { bestSc = sc; best = j; }
   }
-  return bestSc >= 12 ? best : null;
+  return best;
 }
 
 export function generateFromWardrobe(wardrobe: WardrobeItem[], prefs: WardrobePrefs, limit = 6): GeneratedOutfit[] {
@@ -177,7 +210,9 @@ export function generateFromWardrobe(wardrobe: WardrobeItem[], prefs: WardrobePr
       results.push({ items, score: scored.score, explanationFa: scored.explanationFa });
     }
   }
-  results.sort((a, b) => b.score - a.score);
+  // deterministic: score first, then item ids, so the wardrobe's input order never changes the result
+  const sig = (g: GeneratedOutfit) => g.items.map((i) => i.id).join("|");
+  results.sort((a, b) => b.score - a.score || (sig(a) < sig(b) ? -1 : sig(a) > sig(b) ? 1 : 0));
   const picked: GeneratedOutfit[] = [];
   const usedTops = new Set<string>();
   const usedKeys = new Set<string>();
@@ -230,7 +265,7 @@ export function analyzeMissing(wardrobe: WardrobeItem[]) {
   const lowers = count(["pants", "jeans", "shorts"]);
   const shoes = count(["shoes"]);
   const jackets = count(["jacket"]);
-  const neutrals = wardrobe.filter((i) => NEUTRAL.has(i.mainColor)).length;
+  const neutrals = wardrobe.filter((i) => isNeutral(i.mainColor)).length;
 
   if (wardrobe.length === 0) {
     return [{ titleFa: "اولین لباس را اضافه کن", reasonFa: "با ثبت چند قطعه پایه موتور پیشنهاد شروع به کار می‌کند.", suggestedCategory: "tshirt" }];

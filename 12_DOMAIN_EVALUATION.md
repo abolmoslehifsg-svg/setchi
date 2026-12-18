@@ -1,3 +1,6 @@
+> Phase 11 delta (diagnostic, unchanged verdict NOT RELEASE-READY): Inventory/RLS/Checkout reliability/Search/Persistence improved and tested on PGlite+PG16; Admin architecture, Payments, Deployment and real-Supabase verification remain the weakest domains.
+
+
 # 12-domain evaluation — current as of Phase 9 (diagnostic; project is NOT RELEASE-READY)
 Rating = portion of the intended production capability that works end to end. "Works" means shown by a test in this repository (doubles/PGlite/local PostgreSQL), NOT by a Supabase project: none was available. Phase 9 changed only domains 1, 4, 12 (+1 point each is NOT claimed: scores below are unchanged except where a concrete gap closed).
 

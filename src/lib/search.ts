@@ -6,6 +6,11 @@ import { MAX_PRICE_TOMAN } from "@/lib/money";
 
 export const MAX_QUERY_LENGTH = 80;
 export const SEARCH_PAGE_SIZE = 12;
+/** Deepest offset the UI will ever request (the database caps at 1000 as well). */
+export const MAX_SEARCH_OFFSET = 480;
+/** Next "load more" offset, or null when there is nothing more to load or the cap is reached. */
+export const nextSearchOffset = (loaded: number, total: number): number | null =>
+  loaded < total && loaded <= MAX_SEARCH_OFFSET ? loaded : null;
 
 const FROM = "يكۀ‌" + "۰۱۲۳۴۵۶۷۸۹" + "٠١٢٣٤٥٦٧٨٩" + "ـ";
 const TO = "یکه " + "0123456789" + "0123456789"; // tatweel (last in FROM) has no counterpart ⇒ removed, like SQL translate()
@@ -47,11 +52,29 @@ export function parseTomanInput(raw: unknown): number | undefined {
 export const hasSearchCriteria = (f: SearchFilters) =>
   f.q.length >= 2 || Boolean(f.category || f.color || f.size || f.minPrice != null || f.maxPrice != null);
 
+/**
+ * Database semantics: a product matches when ONE active variant satisfies colour AND size AND price range together.
+ * Demo products without variants are treated as a single variant (own price) offering every listed colour/size.
+ */
+function hasMatchingVariant(
+  p: { colors?: string[]; sizes?: string[]; price: number; variants?: { color: string; size: string; price: number }[] },
+  f: SearchFilters,
+): boolean {
+  if (!f.color && !f.size && f.minPrice == null && f.maxPrice == null) return true;
+  const inRange = (price: number) => (f.minPrice == null || price >= f.minPrice) && (f.maxPrice == null || price <= f.maxPrice);
+  const colorOk = (c: string) => !f.color || normalizeFa(c) === normalizeFa(f.color);
+  const sizeOk = (s: string) => !f.size || s.toUpperCase() === f.size.toUpperCase();
+  if (p.variants?.length) return p.variants.some((v) => colorOk(v.color) && sizeOk(v.size) && inRange(v.price));
+  return inRange(p.price) && (!f.color || (p.colors ?? []).some(colorOk)) && (!f.size || (p.sizes ?? []).some(sizeOk));
+}
+
 /** Demo mode: filters the LOCAL catalog (the same products the demo storefront shows). No second dataset. */
 export function searchLocalProducts<
   P extends {
     nameFa: string; name: string; descriptionFa?: string; description?: string; category: string; categoryFa?: string;
     brandFa?: string; tags?: string[]; colors?: string[]; sizes?: string[]; price: number;
+    /** when present, colour/size/price are matched on ONE variant jointly (same semantics as the database search) */
+    variants?: { color: string; size: string; price: number }[];
   },
 >(list: P[], f: SearchFilters): P[] {
   const q = normalizeFa(f.q);
@@ -70,10 +93,7 @@ export function searchLocalProducts<
   return list
     .filter((p) => matches(p))
     .filter((p) => !f.category || p.category === f.category)
-    .filter((p) => !f.color || (p.colors ?? []).some((c) => normalizeFa(c) === normalizeFa(f.color!)))
-    .filter((p) => !f.size || (p.sizes ?? []).some((s) => s.toUpperCase() === f.size!.toUpperCase()))
-    .filter((p) => f.minPrice == null || p.price >= f.minPrice)
-    .filter((p) => f.maxPrice == null || p.price <= f.maxPrice)
+    .filter((p) => hasMatchingVariant(p, f))
     .map((p, i) => ({ p, i, r: rank(p) }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.p);

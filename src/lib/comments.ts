@@ -25,13 +25,46 @@ export const COMMENTS_KEY = "setchi_comments_v1";
 const KEY = COMMENTS_KEY;
 export const COMMENTS_UPDATED_EVENT = "setchi-comments-updated";
 
+const WRITE_FAILED = "ذخیره‌ی نظر ناموفق بود (حافظه‌ی مرورگر پر است یا در دسترس نیست). هیچ تغییری اعمال نشد.";
+export type CommentResult = { ok: boolean; error?: string };
+
+/** Only well-formed records are kept; anything else in storage (hand-edited, imported, corrupted) is ignored. */
+const isComment = (c: unknown): c is StyleComment => {
+  const x = c as Partial<StyleComment> | null;
+  return (
+    !!x && typeof x === "object" &&
+    typeof x.id === "string" && !!x.id &&
+    (x.targetType === "outfit" || x.targetType === "product") &&
+    typeof x.targetId === "string" &&
+    typeof x.authorUsername === "string" &&
+    typeof x.body === "string" && !!x.body &&
+    typeof x.createdAt === "number"
+  );
+};
+
 function readAll(): StyleComment[] {
-  return readList<StyleComment>(KEY).filter((c) => c?.id && c?.body);
+  return readList<unknown>(KEY).filter(isComment).map((c) => ({
+    ...c,
+    parentId: typeof c.parentId === "string" ? c.parentId : null,
+    authorDisplayName: typeof c.authorDisplayName === "string" ? c.authorDisplayName : c.authorUsername,
+    votes: c.votes && typeof c.votes === "object" && !Array.isArray(c.votes) ? c.votes : {},
+  }));
 }
 
-function writeAll(list: StyleComment[]) {
-  if (writeJson(KEY, list)) emit(COMMENTS_UPDATED_EVENT);
+/** @returns whether the list was really persisted; views are notified only then. */
+function writeAll(list: StyleComment[]): boolean {
+  if (!writeJson(KEY, list)) return false;
+  emit(COMMENTS_UPDATED_EVENT);
+  return true;
 }
+
+/**
+ * User text is stored as typed (minus control characters) and ONLY ever rendered as React text nodes, which escape
+ * markup; no comment field is ever passed to dangerouslySetInnerHTML. Cleaning here also keeps invisible/bidi-control
+ * characters (which can reorder text and hide content) out of storage.
+ */
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+export const cleanCommentText = (t: string) => t.replace(CONTROL, "").replace(/\r\n?/g, "\n").trim();
 
 /** Removes a comment together with every reply below it (any depth). */
 function withoutThread(list: StyleComment[], rootId: string): StyleComment[] {
@@ -80,7 +113,7 @@ export function addComment(input: {
   authorDisplayName: string;
   body: string;
 }): { ok: boolean; error?: string; comment?: StyleComment } {
-  const body = input.body.trim();
+  const body = cleanCommentText(input.body);
   if (body.length < 2) return { ok: false, error: "نظر خیلی کوتاه است" };
   if (body.length > 1000) return { ok: false, error: "حداکثر ۱۰۰۰ کاراکتر" };
   if (!input.authorUsername) return { ok: false, error: "باید وارد شده باشی" };
@@ -98,7 +131,7 @@ export function addComment(input: {
     targetId: input.targetId,
     parentId: input.parentId || null,
     authorUsername: input.authorUsername,
-    authorDisplayName: input.authorDisplayName || input.authorUsername,
+    authorDisplayName: cleanCommentText(input.authorDisplayName || "").slice(0, 80) || input.authorUsername,
     body,
     createdAt: Date.now(),
     votes: {},
@@ -106,7 +139,7 @@ export function addComment(input: {
 
   const list = readAll();
   list.push(comment);
-  writeAll(list);
+  if (!writeAll(list)) return { ok: false, error: WRITE_FAILED };
   return { ok: true, comment };
 }
 
@@ -129,7 +162,7 @@ export function setCommentVote(
     votes[username] = vote;
   }
   list[i] = { ...list[i], votes };
-  writeAll(list);
+  if (!writeAll(list)) return { ok: false, error: WRITE_FAILED };
   return { ok: true };
 }
 
@@ -144,7 +177,7 @@ export function deleteComment(
   if (target.authorUsername !== username) {
     return { ok: false, error: "فقط نویسنده می‌تواند حذف کند" };
   }
-  writeAll(withoutThread(list, commentId));
+  if (!writeAll(withoutThread(list, commentId))) return { ok: false, error: WRITE_FAILED };
   return { ok: true };
 }
 
@@ -170,18 +203,19 @@ export function listAllComments(): StyleComment[] {
 }
 
 /** حذف توسط ادمین (بدون محدودیت نویسنده) */
-export function adminDeleteComment(commentId: string): { ok: boolean; error?: string } {
+export function adminDeleteComment(commentId: string): CommentResult {
   const list = readAll();
-  const target = list.find((c) => c.id === commentId);
-  if (!target) return { ok: false, error: "نظر پیدا نشد" };
-  writeAll(withoutThread(list, commentId));
+  if (!list.some((c) => c.id === commentId)) return { ok: false, error: "نظر پیدا نشد" };
+  if (!writeAll(withoutThread(list, commentId))) return { ok: false, error: WRITE_FAILED };
   return { ok: true };
 }
 
+/** One write for the whole batch. @returns how many comments were really removed (0 when the write failed). */
 export function adminDeleteComments(ids: string[]): number {
-  let n = 0;
-  for (const id of ids) {
-    if (adminDeleteComment(id).ok) n++;
-  }
-  return n;
+  let list = readAll();
+  const before = list.length;
+  for (const id of ids) list = withoutThread(list, id);
+  const removed = before - list.length;
+  if (removed === 0) return 0;
+  return writeAll(list) ? removed : 0;
 }

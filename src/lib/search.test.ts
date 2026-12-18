@@ -57,3 +57,27 @@ describe("searchLocalProducts (demo mode, the real local catalog)", () => {
     expect(names({ q: ".*[(" })).toEqual([]); // not interpreted as a regex
   });
 });
+
+import { MAX_SEARCH_OFFSET, nextSearchOffset } from "./search";
+describe("pagination cap", () => {
+  it("nextSearchOffset stops at the total and at the cap", () => {
+    expect(nextSearchOffset(12, 30)).toBe(12);
+    expect(nextSearchOffset(30, 30)).toBeNull();
+    expect(nextSearchOffset(MAX_SEARCH_OFFSET + 12, 100000)).toBeNull();
+    expect(nextSearchOffset(MAX_SEARCH_OFFSET, 100000)).toBe(MAX_SEARCH_OFFSET);
+  });
+});
+describe("filter semantics are variant-level (same as the database)", () => {
+  const base = { nameFa: "ت", name: "t", category: "c", price: 100 };
+  it("colour, size and price must be satisfied by ONE variant", () => {
+    const p = { ...base, price: 100, variants: [{ color: "Black", size: "M", price: 100 }, { color: "White", size: "L", price: 900 }] };
+    expect(searchLocalProducts([p], { q: "", color: "Black", size: "L" })).toHaveLength(0); // black exists, L exists, but not together
+    expect(searchLocalProducts([p], { q: "", color: "White", size: "L", minPrice: 500 })).toHaveLength(1);
+    expect(searchLocalProducts([p], { q: "", color: "Black", minPrice: 500 })).toHaveLength(0);
+  });
+  it("products without variants behave as one variant at their own price", () => {
+    const p = { ...base, colors: ["Black"], sizes: ["M"] };
+    expect(searchLocalProducts([p], { q: "", color: "black", size: "m", minPrice: 100, maxPrice: 100 })).toHaveLength(1);
+    expect(searchLocalProducts([p], { q: "", maxPrice: 99 })).toHaveLength(0);
+  });
+});

@@ -1,7 +1,4 @@
-/** localStorage key for the editable product catalog. */
-export const CATALOG_STORAGE_KEY = "setchi_catalog_v1";
-
-/** Fired on `window` whenever the catalog is saved from the admin panel. */
+/** Fired on `window` after an admin mutation was committed in the database, so storefront hooks reload the catalog. */
 export const CATALOG_UPDATED_EVENT = "setchi-catalog-updated";
 
 /** localStorage key for categories created in the admin panel. */

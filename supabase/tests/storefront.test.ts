@@ -56,6 +56,9 @@ beforeAll(async () => {
   await db.exec(sql("migrations/20261218_storefront_read_policies.sql"));
   await db.exec(sql("migrations/20261219_inventory_stock_view.sql"));
   await db.exec(sql("migrations/20261220_search_products.sql"));
+  await db.exec(sql("migrations/20261221_integrity_hardening.sql"));
+  await db.exec(sql("migrations/20261222_search_indexes.sql"));
+  await db.exec(sql("migrations/20261223_admin_products.sql"));
   await db.exec(`
     grant usage on schema public to anon, authenticated;
     grant select, insert, update, delete on all tables in schema public to anon, authenticated;
@@ -65,6 +68,8 @@ beforeAll(async () => {
   await db.exec(`revoke all on function public._release_reservation(uuid), public._seller_order_for_caller(uuid), public.new_order_code() from anon, authenticated, public;`);
   // the migration's own revokes were overridden by the blanket grant above: re-apply (same order as a real setup)
   await db.exec(`revoke all on function public.import_sample_catalog(uuid, jsonb, public.product_status), public.set_sample_catalog_status(uuid, public.product_status) from public, anon, authenticated;`);
+  await db.exec(`revoke all on function public._admin_guard() from public, anon, authenticated;
+    revoke all on function public.admin_save_product(jsonb), public.admin_set_product_status(uuid, text), public.admin_delete_product(uuid), public.admin_bulk_price(text, text, numeric), public.admin_list_orphan_images() from public, anon;`);
 
   for (const [id, role] of [[ADMIN, "admin"], [CUSTOMER, "customer"], [OWNER, "seller"], [PENDING_OWNER, "seller"]] as const) {
     await db.exec(`insert into auth.users (id, email) values ('${id}', '${id}@t.dev');
@@ -326,6 +331,186 @@ describe("inventory counters are not exposed (migration 20261219)", () => {
   });
 });
 
+describe("integrity hardening (migration 20261221)", () => {
+  const OTHER = U(7);
+  const ONE_ADDR = `'{"full_name":"A","phone":"09123456780","city":"Tehran","address_line":"Azadi st 1"}'::jsonb`;
+  let v: { id: string; product_id: string };
+  const stockOf = async () => (await service<{ quantity: number; reserved: number }>(`select quantity, reserved from public.inventory where variant_id = '${v.id}'`))[0];
+  beforeAll(async () => {
+    await service(`select public.set_sample_catalog_status('${SHOP}', 'active')`);
+    v = (await service<{ id: string; product_id: string }>(`select id, product_id from public.product_variants where sku = 'SMP-P4-M-BLACK' or sku like 'SMP-P4-%' order by sku limit 1`))[0];
+    await service(`update public.inventory set quantity = 10, reserved = 0 where variant_id = '${v.id}'`);
+  });
+
+  describe("A. inventory integrity", () => {
+    it("a seller can not DELETE stock rows through the API (no policy ⇒ nothing deleted)", async () => {
+      expect(await as(OWNER, `delete from public.inventory where variant_id = '${v.id}' returning variant_id`)).toEqual([]);
+      expect(await stockOf()).toBeDefined();
+    });
+    it("even if a delete policy were added by mistake, the trigger refuses direct API deletes", async () => {
+      await service(`create policy tmp_delete_all on public.inventory for delete using (true)`);
+      try {
+        await expect(as(OWNER, `delete from public.inventory where variant_id = '${v.id}'`)).rejects.toThrow(/can not be deleted through the API/);
+      } finally {
+        await service(`drop policy tmp_delete_all on public.inventory`);
+      }
+      expect(await stockOf()).toBeDefined();
+    });
+    it("a stock row with reservations can not be deleted by anyone, not even the operator role", async () => {
+      await service(`update public.inventory set reserved = 2 where variant_id = '${v.id}'`);
+      await expect(service(`delete from public.inventory where variant_id = '${v.id}'`)).rejects.toThrow(/active reservations/);
+      await service(`update public.inventory set reserved = 0 where variant_id = '${v.id}'`);
+    });
+    it("variant_id of a stock row is immutable for sellers and admins", async () => {
+      const other = (await service<{ id: string }>(`select id from public.product_variants where id <> '${v.id}' limit 1`))[0].id;
+      await expect(as(OWNER, `update public.inventory set variant_id = '${other}' where variant_id = '${v.id}'`)).rejects.toThrow(/immutable|duplicate key/);
+      await expect(as(ADMIN, `update public.inventory set variant_id = '${other}' where variant_id = '${v.id}'`)).rejects.toThrow(/immutable|duplicate key/);
+      expect((await service<{ n: number }>(`select count(*)::int n from public.inventory where variant_id = '${v.id}'`))[0].n).toBe(1);
+    });
+    it("quantity can not be lowered below what is reserved; it can once the reservation is released", async () => {
+      const [o] = await as<{ order_id: string }>(CUSTOMER, `select * from public.create_order(${ONE_ADDR}, '${JSON.stringify([{ variant_id: v.id, quantity: 4 }])}'::jsonb, null, 'p11-lower')`);
+      expect(await stockOf()).toEqual({ quantity: 10, reserved: 4 });
+      await expect(as(OWNER, `update public.inventory set quantity = 3 where variant_id = '${v.id}'`)).rejects.toThrow(/lower than the reserved/);
+      await as(OWNER, `update public.inventory set quantity = 4 where variant_id = '${v.id}'`); // equal to reserved is fine
+      await as(CUSTOMER, `select public.cancel_order('${o.order_id}')`);
+      expect(await stockOf()).toEqual({ quantity: 4, reserved: 0 });
+      await as(OWNER, `update public.inventory set quantity = 3 where variant_id = '${v.id}'`);
+      await as(OWNER, `update public.inventory set quantity = 10 where variant_id = '${v.id}'`);
+    });
+    it("reservation lifecycle stays consistent: create → expire releases once → pay is refused after expiry", async () => {
+      const [o] = await as<{ order_id: string }>(CUSTOMER, `select * from public.create_order(${ONE_ADDR}, '${JSON.stringify([{ variant_id: v.id, quantity: 3 }])}'::jsonb, null, 'p11-expire')`);
+      expect(await stockOf()).toEqual({ quantity: 10, reserved: 3 });
+      await service(`update public.orders set expires_at = now() - interval '1 minute' where id = '${o.order_id}'`);
+      await expect(service(`select public.confirm_order_paid('${o.order_id}', 'g', 'ref-expired', 1)`)).rejects.toThrow(/expired/);
+      expect((await service<{ n: number }>(`select public.expire_pending_orders() n`))[0].n).toBeGreaterThanOrEqual(1);
+      expect(await stockOf()).toEqual({ quantity: 10, reserved: 0 });
+      await service(`select public.expire_pending_orders()`); // second sweep must not release again
+      expect(await stockOf()).toEqual({ quantity: 10, reserved: 0 });
+    });
+    it("payment confirmation consumes stock exactly once", async () => {
+      const [o] = await as<{ order_id: string; grand_total: string }>(CUSTOMER, `select * from public.create_order(${ONE_ADDR}, '${JSON.stringify([{ variant_id: v.id, quantity: 2 }])}'::jsonb, null, 'p11-pay')`);
+      await service(`select public.confirm_order_paid('${o.order_id}', 'g', 'ref-ok', ${o.grand_total})`);
+      expect(await stockOf()).toEqual({ quantity: 8, reserved: 0 });
+      await service(`select public.confirm_order_paid('${o.order_id}', 'g', 'ref-ok', ${o.grand_total})`).catch(() => {});
+      expect(await stockOf()).toEqual({ quantity: 8, reserved: 0 });
+      await service(`update public.inventory set quantity = 10 where variant_id = '${v.id}'`);
+    });
+    it("a variant that appears on an order can not be deleted; an unused one can (its stock row cascades)", async () => {
+      await expect(as(OWNER, `delete from public.product_variants where id = '${v.id}'`)).rejects.toThrow(/foreign key|violates/);
+      const nv = (await as<{ id: string }>(OWNER, `insert into public.product_variants (product_id, sku, size, color, price) values ('${v.product_id}', 'P11-TMP', 'M', 'Red', 100000) returning id`))[0].id;
+      await as(OWNER, `insert into public.inventory (variant_id, quantity) values ('${nv}', 5)`);
+      await as(OWNER, `delete from public.product_variants where id = '${nv}'`);
+      expect(await service(`select 1 from public.inventory where variant_id = '${nv}'`)).toEqual([]);
+    });
+    it("a seller can not create stock for another seller's variant; customers can not write stock at all", async () => {
+      await exec(`insert into auth.users (id, email) values ('${OTHER}', 'o3@t.dev') on conflict do nothing;
+        insert into public.profiles (id, role) values ('${OTHER}', 'seller') on conflict (id) do update set role = excluded.role;
+        insert into public.sellers (id, owner_id, shop_name, slug, status) values ('${U(104)}', '${OTHER}', 'Other2', 'other2', 'approved') on conflict do nothing;`);
+      expect(await as(OTHER, `update public.inventory set quantity = 1 where variant_id = '${v.id}' returning variant_id`)).toEqual([]);
+      await expect(as(CUSTOMER, `insert into public.inventory (variant_id, quantity) values ('${v.id}', 1)`)).rejects.toThrow();
+    });
+  });
+
+  describe("B. RLS follows seller approval", () => {
+    const direct = [
+      ["products", "select id from public.products"],
+      ["product_images", "select id from public.product_images"],
+      ["product_variants", "select id from public.product_variants"],
+      ["storefront_stock view", "select variant_id from public.storefront_stock"],
+      ["search rpc", "select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, 0)"],
+    ] as const;
+    for (const status of ["suspended", "rejected", "pending"]) {
+      it(`seller ${status}: nothing of theirs is readable by anon or customers (direct API), the owner and admin still see it`, async () => {
+        await service(`update public.sellers set status = '${status}' where id = '${SHOP}'`);
+        try {
+          for (const [name, q] of direct) {
+            for (const who of [null, CUSTOMER]) {
+              const rows = await as<{ id?: string }>(who, q).catch(() => []);
+              expect(rows, `${name} as ${who ?? "anon"}`).toEqual([]);
+            }
+          }
+          expect((await as(OWNER, `select id from public.products`)).length).toBeGreaterThan(10);
+          expect((await as(ADMIN, `select id from public.product_variants`)).length).toBeGreaterThan(30);
+        } finally {
+          await service(`update public.sellers set status = 'approved' where id = '${SHOP}'`);
+        }
+        expect((await as(null, `select id from public.products`)).length).toBeGreaterThan(10); // restored
+      });
+    }
+    it("create_order also refuses a suspended seller's variant", async () => {
+      await service(`update public.sellers set status = 'suspended' where id = '${SHOP}'`);
+      try {
+        await expect(as(CUSTOMER, `select * from public.create_order(${ONE_ADDR}, '${JSON.stringify([{ variant_id: v.id, quantity: 1 }])}'::jsonb, null, 'p11-susp')`)).rejects.toThrow(/unavailable/);
+      } finally {
+        await service(`update public.sellers set status = 'approved' where id = '${SHOP}'`);
+      }
+    });
+    it("search and storefront agree: the id sets are identical for an anonymous caller", async () => {
+      const cat = (await as<{ id: string }>(null, `select id from public.products where status = 'active'`)).map((r) => r.id).sort();
+      const found = (await as<{ product_id: string }>(null, `select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, 0)`)).map((r) => r.product_id).sort();
+      expect(found).toEqual(cat.slice(0, 48));
+    });
+    it("sensitive tables hold data but anon sees none of it; customers see only their own", async () => {
+      await as(CUSTOMER, `select * from public.create_order(${ONE_ADDR}, '${JSON.stringify([{ variant_id: v.id, quantity: 1 }])}'::jsonb, null, 'p11-sens')`);
+      const tables = ["orders", "order_items", "seller_orders", "payments", "payment_attempts", "ledger_entries", "profiles", "audit_logs", "refunds", "settlements", "commissions", "shipments", "job_runs", "notifications", "wardrobe_items", "wishlists", "carts", "cart_items", "app_migrations"];
+      for (const t of tables) {
+        const rows = await as(null, `select * from public.${t}`).catch((e: Error) => (/permission denied/.test(e.message) ? [] : Promise.reject(e)));
+        expect(rows, `anon must see nothing in ${t}`).toEqual([]);
+      }
+      // platform_settings is public ON PURPOSE (shipping fee and reservation hold shown to customers): it must hold nothing else
+      expect((await as<{ key: string }>(null, `select key from public.platform_settings order by key`)).map((r) => r.key)).toEqual(["order_reservation_minutes", "shipping_fee_per_seller_irr"]);
+      await expect(as(CUSTOMER, `update public.platform_settings set value_bigint = 0 returning key`)).resolves.toEqual([]);
+      expect((await as(OTHER, `select id from public.orders`)).length).toBe(0); // another user's orders are invisible
+      expect((await as(CUSTOMER, `select id from public.orders`)).length).toBeGreaterThan(0);
+      expect(await as(CUSTOMER, `select * from public.app_migrations`).catch(() => [])).toEqual([]);
+    });
+    it("every SECURITY DEFINER function pins search_path (public, pg_temp)", async () => {
+      const rows = await service<{ fn: string; cfg: string | null }>(`
+        select p.oid::regprocedure::text fn, array_to_string(p.proconfig, ',') cfg from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef`);
+      expect(rows.length).toBeGreaterThan(20);
+      expect(rows.filter((r) => !/search_path=public, pg_temp/.test(r.cfg ?? "")).map((r) => r.fn)).toEqual([]);
+    });
+    it("execute rights on definer functions are exactly the intended allow-list", async () => {
+      const rows = await service<{ fn: string; anon: boolean; auth: boolean }>(`
+        select p.proname fn, has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') auth
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef`);
+      const names = (pick: (r: { anon: boolean; auth: boolean }) => boolean) => [...new Set(rows.filter(pick).map((r) => r.fn))].sort();
+      expect(names((r) => r.anon)).toEqual(["is_admin", "is_not_banned", "my_is_banned", "my_role", "owns_seller", "search_storefront_products", "seller_is_approved", "seller_is_listed"]);
+      expect(names((r) => r.auth)).toEqual([
+        "admin_bulk_price", "admin_delete_product", "admin_list_orphan_images", "admin_save_product", "admin_set_product_status", "cancel_order", "claim_seller_role", "create_order", "expire_pending_orders", "get_seller_private", "is_admin", "is_not_banned", "my_is_banned", "my_role",
+        "owns_seller", "register_seller", "search_storefront_products", "seller_is_approved", "seller_is_listed", "seller_set_order_status", "seller_ship_order",
+      ]);
+    });
+  });
+
+  describe("D. zero-price rule: free products are not sellable", () => {
+    it("the database refuses a zero (or negative) price for new variants and price updates", async () => {
+      await expect(as(OWNER, `insert into public.product_variants (product_id, sku, size, color, price) values ('${v.product_id}', 'P11-FREE', 'M', 'Red', 0)`)).rejects.toThrow(/price_positive|check constraint/);
+      await expect(service(`update public.product_variants set price = 0 where id = '${v.id}'`)).rejects.toThrow(/price_positive|check constraint/);
+      await expect(service(`update public.product_variants set price = -5 where id = '${v.id}'`)).rejects.toThrow(/price_positive|check constraint/);
+    });
+    it("a legacy zero-priced variant (created before the rule) is not purchasable: create_order refuses it and search ignores it", async () => {
+      await service(`alter table public.product_variants drop constraint product_variants_price_positive`);
+      const legacy = (await service<{ id: string; product_id: string }>(`select id, product_id from public.product_variants where sku like 'SMP-P5-%' limit 1`))[0];
+      const oldPrice = (await service<{ price: string }>(`select price from public.product_variants where id = '${legacy.id}'`))[0].price;
+      await service(`update public.product_variants set price = 0 where product_id = '${legacy.product_id}'`);
+      try {
+        await expect(as(CUSTOMER, `select * from public.create_order(${ONE_ADDR}, '${JSON.stringify([{ variant_id: legacy.id, quantity: 1 }])}'::jsonb, null, 'p11-free')`)).rejects.toThrow(/unavailable/);
+        expect((await as<{ product_id: string }>(null, `select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, 0)`)).map((r) => r.product_id)).not.toContain(legacy.product_id);
+        expect(await service(`select 1 from public.orders where idempotency_key = 'p11-free'`)).toEqual([]);
+      } finally {
+        await service(`update public.product_variants set price = ${oldPrice} where product_id = '${legacy.product_id}'`);
+        await service(`alter table public.product_variants add constraint product_variants_price_positive check (price between 1 and 9007199254740991) not valid`);
+      }
+    });
+    it("there is no order, payment attempt or ledger row with a zero amount", async () => {
+      expect((await service<{ n: number }>(`select count(*)::int n from public.orders where grand_total <= 0`))[0].n).toBe(0);
+      expect((await service<{ n: number }>(`select count(*)::int n from public.order_items where unit_price <= 0`))[0].n).toBe(0);
+    });
+  });
+});
+
 describe("storefront search (migration 20261220)", () => {
   type Hit = { product_id: string; total_count: string | number };
   const search = (who: string | null, args: string) => as<Hit>(who, `select * from public.search_storefront_products(${args})`);
@@ -463,5 +648,29 @@ describe("migrations 20261217 / 20261218 / 20261219", () => {
     await exec(sql("migrations/20261219_inventory_stock_view.sql"));
     const names = (await service<{ name: string }>(`select name from public.app_migrations order by name`)).map((r) => r.name);
     expect(names).toEqual(expect.arrayContaining(["20261217_catalog_import", "20261218_storefront_read_policies", "20261219_inventory_stock_view"]));
+  });
+});
+
+describe("search hardening (migration 20261222)", () => {
+  it("a huge offset is capped server-side: it returns the same rows as offset 1000 and does not error", async () => {
+    const huge = await as<{ product_id: string }>(null, `select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, 2000000000)`);
+    const cap = await as<{ product_id: string }>(null, `select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, 1000)`);
+    expect(huge).toEqual(cap);
+    const neg = await as<{ product_id: string }>(null, `select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, -50)`);
+    const zero = await as<{ product_id: string }>(null, `select product_id from public.search_storefront_products(null, null, null, null, null, null, 48, 0)`);
+    expect(neg).toEqual(zero);
+  });
+  it("limit is clamped to 1..48", async () => {
+    expect((await as(null, `select 1 from public.search_storefront_products(null, null, null, null, null, null, 100000, 0)`)).length).toBeLessThanOrEqual(48);
+    expect((await as(null, `select 1 from public.search_storefront_products(null, null, null, null, null, null, 0, 0)`)).length).toBeLessThanOrEqual(1);
+  });
+  it("the search indexes exist, and re-running the migration is a no-op", async () => {
+    const want = ["idx_products_active_category_created", "idx_products_active_created", "idx_variants_product_active_price", "idx_sellers_approved"];
+    const have = async () => (await service<{ indexname: string }>(`select indexname from pg_indexes where schemaname='public' and indexname in (${want.map((w) => `'${w}'`).join(",")})`)).map((r) => r.indexname).sort();
+    expect(await have()).toEqual([...want].sort());
+    await exec(sql("migrations/20261222_search_indexes.sql"));
+    expect(await have()).toEqual([...want].sort());
+    const rec = await service<{ name: string }>(`select name from public.app_migrations where name = '20261222_search_indexes'`);
+    expect(rec).toHaveLength(1);
   });
 });

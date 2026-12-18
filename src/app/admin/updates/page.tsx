@@ -5,12 +5,14 @@ import {
   APP_BUILD_LABEL,
   APP_VERSION,
   createSnapshot,
+  describeRestore,
   deleteSnapshot,
   exportSnapshotJson,
   fetchGitHubReleases,
   importSnapshotJson,
   loadSnapshots,
   restoreSnapshot,
+  type RestoreMode,
   type DataSnapshot,
   type GhRelease,
 } from "@/lib/updates";
@@ -21,6 +23,8 @@ export default function AdminUpdatesPage() {
   const [label, setLabel] = useState("");
   const [msg, setMsg] = useState("");
   const [loadingRel, setLoadingRel] = useState(false);
+  const [mode, setMode] = useState<RestoreMode>("replace");
+  const [msgOk, setMsgOk] = useState(true);
 
   const refresh = () => setSnaps(loadSnapshots());
 
@@ -33,17 +37,19 @@ export default function AdminUpdatesPage() {
     });
   }, []);
 
-  const flash = (t: string) => {
+  const flash = (t: string, ok = true) => {
     setMsg(t);
-    setTimeout(() => setMsg(""), 2500);
+    setMsgOk(ok);
+    setTimeout(() => setMsg(""), ok ? 4000 : 10000); // errors stay long enough to be read
   };
 
   const onImportFile = async (file: File) => {
-    const text = await file.text();
-    if (importSnapshotJson(text)) {
-      refresh();
-      flash("نسخه داده بازیابی شد — یک‌بار رفرش کن");
-    } else flash("فایل نامعتبر بود");
+    let text: string;
+    try { text = await file.text(); } catch { flash("خواندن فایل ناموفق بود.", false); return; }
+    if (mode === "replace" && !confirm("بازیابی کامل: داده‌ی ادمینی که در این فایل نیست حذف می‌شود. ادامه؟")) return;
+    const r = importSnapshotJson(text, mode);
+    refresh();
+    flash(describeRestore(r), r.ok);
   };
 
   return (
@@ -55,7 +61,7 @@ export default function AdminUpdatesPage() {
         </p>
       </div>
       {msg && (
-        <p className="rounded-lg bg-[var(--success-soft)] px-3 py-2 text-sm text-[var(--success)]">{msg}</p>
+        <p role={msgOk ? "status" : "alert"} className={msgOk ? "rounded-lg bg-[var(--success-soft)] px-3 py-2 text-sm text-[var(--success)]" : "rounded-lg border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]"}>{msg}</p>
       )}
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-2">
@@ -72,6 +78,13 @@ export default function AdminUpdatesPage() {
 
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-4">
         <h2 className="font-bold">پشتیبان / برگرداندن داده</h2>
+        <label className="text-sm block">
+          روش بازیابی / ایمپورت
+          <select value={mode} onChange={(e) => setMode(e.target.value as RestoreMode)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm">
+            <option value="replace">بازیابی کامل (آنچه در پشتیبان نیست حذف می‌شود)</option>
+            <option value="merge">ادغام (فقط بخش‌های موجود در پشتیبان نوشته می‌شوند)</option>
+          </select>
+        </label>
         <div className="flex flex-wrap gap-2 items-end">
           <label className="text-sm flex-1 min-w-[12rem]">
             برچسب
@@ -86,10 +99,9 @@ export default function AdminUpdatesPage() {
             type="button"
             className="rounded-full bg-[var(--foreground)] px-4 py-2 text-sm text-[var(--background)]"
             onClick={() => {
-              createSnapshot(label.trim() || `پشتیبان ${new Date().toLocaleString("fa-IR")}`);
-              setLabel("");
+              const r = createSnapshot(label.trim() || `پشتیبان ${new Date().toLocaleString("fa-IR")}`);
               refresh();
-              flash("پشتیبان ذخیره شد");
+              if (r.ok) { setLabel(""); flash("پشتیبان ذخیره شد"); } else flash(r.error, false);
             }}
           >
             ذخیره نسخه فعلی
@@ -139,9 +151,10 @@ export default function AdminUpdatesPage() {
                   type="button"
                   className="rounded-full border border-[var(--border)] px-3 py-1 text-xs"
                   onClick={() => {
-                    if (confirm("داده فعلی با این پشتیبان جایگزین شود؟")) {
-                      restoreSnapshot(s.id);
-                      flash("بازیابی شد");
+                    if (confirm(mode === "replace" ? "بازیابی کامل: داده‌ی فعلی با این پشتیبان جایگزین و بخش‌های غایب حذف شوند؟" : "بخش‌های این پشتیبان روی داده‌ی فعلی ادغام شوند؟")) {
+                      const r = restoreSnapshot(s.id, mode);
+                      refresh();
+                      flash(describeRestore(r), r.ok);
                     }
                   }}
                 >

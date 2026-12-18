@@ -1,3 +1,38 @@
+# Phase 12 — findings
+- **Fixed:** admin products lived only in localStorage (invisible to other users, not authorized, not transactional). Replaced by role-checked RPCs; local code path deleted.
+- **Found while testing (my own mistakes, fixed):** variant removal checked order history before reservations (a reserved+ordered variant was silently hidden) — now hidden only after the order check, reservation counts stay untouched; bulk price/increase could produce prices that are not whole toman (the storefront drops such variants) — all results and saved prices must now be multiples of 10 IRR; two test-ordering mistakes in my own SQL tests.
+- **Not verified:** everything against a real Supabase project (see `ADMIN_PRODUCTS.md`).
+
+# Phase 11 — findings (each fixed + covered by a test unless marked)
+
+| ID | Finding | Fix | Evidence |
+|---|---|---|---|
+| A1 | Seller policy `inventory_write (for all)` allowed DELETE; trigger ignored DELETE and `variant_id` changes | insert/update policies only; trigger covers DELETE, `variant_id`, `reserved`, `quantity<reserved` | storefront.test.ts "inventory integrity" |
+| B1 | Product/image/variant read policies ignored seller status (a suspended seller's active products stayed readable via the API) | `seller_is_listed()` in the three policies | storefront.test.ts "seller visibility" |
+| B2 | `claim_seller_role`, `register_seller`, trigger functions executable by anon (revoke gap) | explicit REVOKE/GRANT; allow-list test | storefront.test.ts "EXECUTE allow-lists" |
+| B3 | Some definer functions had no pinned `search_path` | DO block pins all; test enumerates `pg_proc` | storefront.test.ts |
+| C1 | Cart + idempotency key cleared before the status read succeeded → lost confirmation | read back first; recovery record; retry; lookup | online-order.test.tsx |
+| D1 | DB allowed price 0 while payment/ledger require > 0 | reject zero price in DB, `create_order`, search, catalog mapper | storefront.test.ts, catalog-client tests |
+| 3A | IndexedDB write resolved on request success, not commit | resolve on `complete`; error/abort handled | storage.test.ts |
+| 3B | Backup creation failures ignored; partial restores reported as success; full restore kept stale keys; weak JSON validation | see CHANGELOG | updates.test.ts |
+| 4A | Registration trimmed the password, login did not | exact-as-typed + legacy trimmed fallback | user-auth.test.ts |
+| 5 | Comment writes ignored failures and reported success | accurate results + UI errors | comments.test.ts |
+| 6 | Colour bonus depended on item order; clashing shoe (score 0) and outer layer accepted; inconsistent thresholds | symmetric bonus; compatibility required; `MIN_SHOE_SCORE`/`MIN_OUTER_SCORE` | engine.test.ts (note: the pairwise colour table itself was already direction-agnostic; the asymmetry was in the secondary-colour bonus) |
+| 7 | Search: submit+debounce duplicate, stale/late pages, mixed pagination, unbounded offset, no indexes, demo/DB price semantics differ | see CHANGELOG | page.test.tsx, search.test.ts, storefront.test.ts |
+| 8 | About image had no fallback and used an external default | local fallback component | AboutImage.test.tsx |
+| 4B | Admin session never re-validated after load | focus/visibility/5-min re-check, fail closed | layout.test.tsx |
+
+## Found while testing (my own mistakes, fixed)
+- A first version of the `storefront_stock` view filtered on price; it broke the column-type upgrade test → the view is price-independent.
+- `seller_is_approved()` also requires ownership, so public reads need the separate `seller_is_listed()`.
+- A comments test file was overwritten by accident and restored from the earlier package (its original test is kept).
+
+## Still not secure / not verified (do not read the above as "secure")
+- Admin panels other than login (products, content, finance, logistics, pricing, team, fonts, outfits, categories, CMS) still operate on **browser-local data**. In Supabase mode a banner says so; they are not a real backend and are not protected by RLS.
+- Comments, favorites, wardrobe, saved outfits are browser-local.
+- No payment gateway, no refunds, no scheduled expiry unless you enable `pg_cron`/Supabase Cron yourself.
+- Nothing was verified against a real Supabase project.
+
 # Phase 10 — findings
 | # | Issue | Root cause | Status |
 |---|---|---|---|

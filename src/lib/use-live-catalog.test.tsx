@@ -13,6 +13,7 @@ const h = vi.hoisted(() => {
     filters: [] as [string, string][],
     stock: null as null | unknown[], // storefront_stock rows; null = derive from the catalog fixture
     tables: [] as string[],
+    delays: [] as number[], // per products request: artificial latency (ms), consumed in order
   };
   const query = (table: string) => {
     const q: Record<string, unknown> = {
@@ -24,8 +25,10 @@ const h = vi.hoisted(() => {
           const rows = s.stock ?? ((s.reply as { data?: unknown[] }).data ?? []).flatMap((p) => (((p as { product_variants?: { id: string }[] }).product_variants) ?? []).map((v) => ({ variant_id: v.id, product_id: (p as { id: string }).id, available: 3 })));
           return Promise.resolve({ data: rows, error: null }).then(res, rej);
         }
-        const r = s.reply;
-        return (r instanceof Error ? Promise.reject(r) : Promise.resolve({ data: r.data ?? null, error: r.error ?? null })).then(res, rej);
+        const r = s.reply; // captured when the request is sent
+        const d = s.delays.shift() ?? 0;
+        const result = r instanceof Error ? Promise.reject(r) : Promise.resolve({ data: r.data ?? null, error: r.error ?? null });
+        return (d > 0 ? new Promise((ok) => setTimeout(ok, d)).then(() => result) : result).then(res, rej);
       },
     };
     return q;
@@ -36,7 +39,9 @@ vi.mock("@/lib/supabase/client", () => ({ isSupabaseConfigured: () => h.s.config
 
 import { useLiveCatalog, useLiveProduct } from "./use-live-catalog";
 import { products as seed } from "@/data/products";
-import { CATALOG_STORAGE_KEY } from "./catalog-storage";
+/** Key of the REMOVED local product catalog. Nothing writes it any more; the tests plant it to prove it is never read. */
+const CATALOG_STORAGE_KEY = "setchi_catalog_v1";
+import { CATALOG_UPDATED_EVENT } from "./catalog-storage";
 import { formatPrice } from "@/data/products";
 
 const V = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -59,7 +64,7 @@ function Probe({ id }: { id?: string }) {
 const mount = async (id?: string) => { act(() => root.render(createElement(Probe, { id }))); await act(async () => { await new Promise((r) => setTimeout(r, 5)); }); };
 
 beforeEach(() => {
-  localStorage.clear(); h.s.configured = true; h.s.requests = 0; h.s.filters = []; h.s.tables = []; h.s.stock = null; h.s.reply = { data: [] };
+  localStorage.clear(); h.s.configured = true; h.s.requests = 0; h.s.filters = []; h.s.tables = []; h.s.stock = null; h.s.delays = []; h.s.reply = { data: [] };
   el = document.createElement("div"); root = createRoot(el);
 });
 afterEach(() => act(() => root.unmount()));
@@ -129,10 +134,65 @@ describe("demo mode (Supabase not configured)", () => {
     expect(one.product?.id).toBe("p1");
     expect(h.s.requests).toBe(0);
   });
-  it("admin-edited local catalog is used in demo mode", async () => {
+  it("a leftover local product catalog is IGNORED in demo mode (admin products live in the database only; changed in Phase 12)", async () => {
     h.s.configured = false;
     localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify([{ ...seed[0], id: "local-only" }]));
     await mount();
-    expect(cat.products.map((p) => p.id)).toEqual(["local-only"]);
+    expect(cat.products.map((p) => p.id)).not.toContain("local-only");
+    expect(cat.products.length).toBeGreaterThan(0);
+    expect(cat.source).toBe("local");
+  });
+});
+
+describe("database catalog refreshes after an admin write (CATALOG_UPDATED_EVENT)", () => {
+  it("a mounted catalog re-reads the database when the event is dispatched", async () => {
+    h.s.reply = { data: [dbRow(V(1))] };
+    await mount();
+    expect(cat.products.map((p) => p.id)).toEqual([V(1)]);
+    const before = h.s.requests;
+    h.s.reply = { data: [dbRow(V(1)), dbRow(V(2), { title_fa: "محصول تازه" })] };
+    await act(async () => { window.dispatchEvent(new Event(CATALOG_UPDATED_EVENT)); await new Promise((r) => setTimeout(r, 5)); });
+    expect(h.s.requests).toBeGreaterThan(before);
+    expect(cat.products.map((p) => p.id).sort()).toEqual([V(1), V(2)]);
+    expect(cat).toMatchObject({ ready: true, error: null, source: "db" });
+  });
+  it("the products stay visible during the refresh (no blank flash) and a removed product disappears afterwards", async () => {
+    h.s.reply = { data: [dbRow(V(1)), dbRow(V(2))] };
+    await mount();
+    h.s.reply = { data: [dbRow(V(2))] };
+    h.s.delays = [30];
+    await act(async () => { window.dispatchEvent(new Event(CATALOG_UPDATED_EVENT)); await new Promise((r) => setTimeout(r, 5)); });
+    expect(cat.ready).toBe(true);
+    expect(cat.products).toHaveLength(2);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(cat.products.map((p) => p.id)).toEqual([V(2)]);
+  });
+  it("a slow older response never overwrites a newer one", async () => {
+    h.s.reply = { data: [dbRow(V(1), { title_fa: "قدیمی" })] };
+    h.s.delays = [60]; // the initial load is slow
+    act(() => root.render(createElement(Probe, {})));
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    h.s.reply = { data: [dbRow(V(2), { title_fa: "جدید" })] };
+    await act(async () => { window.dispatchEvent(new Event(CATALOG_UPDATED_EVENT)); await new Promise((r) => setTimeout(r, 5)); });
+    expect(cat.products.map((p) => p.id)).toEqual([V(2)]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 90)); }); // the old response arrives late
+    expect(cat.products.map((p) => p.id)).toEqual([V(2)]);
+  });
+  it("the listener is removed on unmount (no request after unmount)", async () => {
+    h.s.reply = { data: [dbRow(V(1))] };
+    await mount();
+    act(() => root.unmount());
+    const n = h.s.requests;
+    window.dispatchEvent(new Event(CATALOG_UPDATED_EVENT));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(h.s.requests).toBe(n);
+    root = createRoot(el); // afterEach unmounts it again
+  });
+  it("demo mode is untouched by the event (still the bundled catalog, no database request)", async () => {
+    h.s.configured = false;
+    await mount();
+    await act(async () => { window.dispatchEvent(new Event(CATALOG_UPDATED_EVENT)); await new Promise((r) => setTimeout(r, 5)); });
+    expect(h.s.requests).toBe(0);
+    expect(cat.source).toBe("local");
   });
 });

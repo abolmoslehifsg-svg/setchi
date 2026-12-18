@@ -69,6 +69,7 @@ export default function FavoritesPage() {
         <p className="mt-2 text-sm text-[var(--secondary)]">
           فقط چیزهایی که با قلب علامت زدی — نه کل گالری.
         </p>
+        <p className="mt-1 text-xs text-[var(--secondary)]">علاقه‌مندی‌ها فقط روی همین مرورگر ذخیره می‌شوند؛ با حساب کاربری همگام نمی‌شوند و با پاک کردن داده‌ی مرورگر از بین می‌روند.</p>
       </div>
 
       <section className="mb-14">

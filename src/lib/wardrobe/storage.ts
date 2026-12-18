@@ -33,22 +33,33 @@ function openDb(): Promise<IDBDatabase> {
 async function idbGet<T>(key: string): Promise<T | undefined> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, "readonly");
-    const store = tx.objectStore(IDB_STORE);
-    const req = store.get(key);
-    req.onsuccess = () => resolve(req.result as T | undefined);
-    req.onerror = () => reject(req.error);
+    try {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(key);
+      let value: T | undefined;
+      req.onsuccess = () => { value = req.result as T | undefined; };
+      tx.oncomplete = () => { db.close(); resolve(value); };
+      tx.onerror = () => { db.close(); reject(tx.error ?? req.error ?? new Error("IndexedDB read failed")); };
+      tx.onabort = () => { db.close(); reject(tx.error ?? new Error("IndexedDB read aborted")); };
+    } catch (e) { db.close(); reject(e); }
   });
 }
 
+/**
+ * Resolves ONLY when the transaction has committed (`complete`). `request.onsuccess` fires before the commit, so the
+ * transaction can still abort afterwards (quota, eviction, another tab) — in that case this rejects, and callers keep
+ * their localStorage backup.
+ */
 async function idbSet(key: string, value: unknown): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, "readwrite");
-    const store = tx.objectStore(IDB_STORE);
-    const req = store.put(value, key);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(value, key);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error ?? new Error("IndexedDB write failed")); };
+      tx.onabort = () => { db.close(); reject(tx.error ?? new Error("IndexedDB write aborted")); };
+    } catch (e) { db.close(); reject(e); } // e.g. DataCloneError / QuotaExceeded thrown synchronously by put()
   });
 }
 

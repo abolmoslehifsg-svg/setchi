@@ -65,14 +65,15 @@ create table public.products (
 create table public.product_images (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.products(id) on delete cascade,
-  url text not null, sort_order int default 0
+  url text not null, sort_order int default 0,
+  storage_path text                  -- Storage object path (bucket product-images) for admin-uploaded images; see migrations/20261223_admin_products.sql
 );
 
 create table public.product_variants (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.products(id) on delete cascade,
   sku text not null, size text not null, color text not null,
-  price bigint not null check (price between 0 and 9007199254740991), compare_at_price bigint, -- IRR
+  price bigint not null check (price between 1 and 9007199254740991), compare_at_price bigint, -- IRR
   weight_grams int, is_active boolean not null default true,
   unique (product_id, size, color), unique (sku)
 );

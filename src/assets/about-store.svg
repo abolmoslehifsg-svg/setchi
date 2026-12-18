@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000" role="img" aria-label="SETCHI">
+  <rect width="800" height="1000" fill="#e9e4da"/>
+  <rect y="640" width="800" height="360" fill="#d8d0c0"/>
+  <rect x="120" y="150" width="560" height="14" rx="7" fill="#3b3b3b"/>
+  <g fill="none" stroke="#3b3b3b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M230 164v40m0 0l-60 38h120z"/>
+    <path d="M400 164v40m0 0l-60 38h120z"/>
+    <path d="M570 164v40m0 0l-60 38h120z"/>
+  </g>
+  <path d="M170 250h120l30 60-30 330H170l-30-330z" fill="#2f3e46"/>
+  <path d="M340 250h120l30 60-30 330H340l-30-330z" fill="#a68a64"/>
+  <path d="M510 250h120l30 60-30 330H510l-30-330z" fill="#8a9a8c"/>
+  <rect x="150" y="760" width="500" height="90" rx="45" fill="#3b3b3b" opacity=".12"/>
+</svg>

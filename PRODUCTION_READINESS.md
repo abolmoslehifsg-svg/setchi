@@ -1,3 +1,33 @@
+# Phase 12 update — admin products are database-backed in code; verdict remains **NOT RELEASE-READY**
+Reason: the new flows (admin auth by `profiles.role`, RPCs, Storage bucket/policies, storefront read) were verified only on PGlite/PG16/jsdom simulations. Gate: run the manual procedure in `ADMIN_PRODUCTS.md` on staging Supabase and record results.
+
+# PRODUCTION_READINESS — Phase 11 verdict: **NOT RELEASE-READY** (code hardened; backend/auth/payment/deployment unverified)
+
+Gate items still unmet: real Supabase deployment + staging verification of RLS with real JWTs; admin data on the backend; payment gateway; refund workflow; reliable expiry scheduler; Cloudflare environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL` in addition to `NEXT_PUBLIC_BASE_PATH`, `NODE_VERSION`). A successful Cloudflare deploy says nothing about the backend.
+
+## Required production environment
+| Variable | Value | Notes |
+|---|---|---|
+| `NODE_VERSION` | `22` (>= 22.22.2) | Cloudflare Pages build |
+| `NEXT_PUBLIC_BASE_PATH` | empty for a root domain; `/setchi` only for sub-path hosting | baked in at build |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` | public; without it the site runs in demo mode |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the **anon** key | public by design; protected by RLS |
+| `NEXT_PUBLIC_SITE_URL` | `https://<domain>` | canonical URLs |
+Never set `service_role` anywhere in the front end; never commit `.env.local`. All `NEXT_PUBLIC_*` values are embedded at build time: change → rebuild.
+
+## Operator checklist
+1. Create a staging Supabase project; back up. 2. Run SQL per MIGRATION_GUIDE (new DB: `schema.sql`, `rls.sql`, `commerce.sql`, then migrations 20261215, 17, 18, 19, 20, 21, 22 in order). 3. `select name from public.app_migrations order by name;` and confirm. 4. Set the env vars above in Cloudflare Pages and rebuild. 5. Create the first admin by setting `profiles.role='admin'` in SQL (never from the browser). 6. Walk through the manual scenarios in SETUP-FA phase 9 with two real accounts (customer, seller) — not done yet by anyone. 7. Enable Supabase Cron for `run_expire_pending_orders` if you want automatic expiry.
+
+## Authentication modes
+- **Supabase mode** (env present): customers and admins sign in with Supabase Auth; role comes from `profiles.role`; the admin layout re-validates on focus and every 5 minutes (fails closed). No admin credential is stored in the browser.
+- **Demo mode** (env absent): local accounts/admin in browser storage — **not a security boundary**; clearly labelled in the UI.
+
+## Authorization boundaries (database)
+Customers read only active products of approved sellers and the `storefront_stock` view (no quantities); sellers write only their own products/stock (no delete, no reservation edits); orders only through `create_order`/`confirm_order_paid`/`cancel_order`; admin via `is_admin()`; definer functions pinned and allow-listed.
+
+## Order / payment lifecycle
+`create_order` (idempotent, server pricing, row-locked reservation) → `pending_payment` (expires after `order_reservation_minutes`) → `confirm_order_paid` (gateway layer; **no gateway exists**) → paid, stock consumed once; `cancel_order` / `expire_pending_orders` release the reservation once. Refunds: not implemented.
+
 # PRODUCTION_READINESS — verdict: **NOT RELEASE-READY** (Phase 9: unchanged — phase implemented but unverified)
 
 Phase 8 note: the customer path (sign-up → real products → variant uuid → pending order) now exists in code and tests. It is NOT a release: (1) no Supabase staging/PostgREST/Auth run, (2) no payment provider — orders stay `pending_payment` and expire, (3) admin authorisation is browser-only, (4) several storefront pages still use the local sample catalog.

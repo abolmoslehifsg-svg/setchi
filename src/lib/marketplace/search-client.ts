@@ -1,7 +1,7 @@
 import type { LiveProduct } from "@/data/products";
 import { tomanToIrr, toman } from "@/lib/money";
 import { fetchStorefrontCatalog, type CatalogClient } from "./catalog-client";
-import { hasSearchCriteria, SEARCH_PAGE_SIZE, type SearchFilters } from "@/lib/search";
+import { hasSearchCriteria, MAX_SEARCH_OFFSET, SEARCH_PAGE_SIZE, type SearchFilters } from "@/lib/search";
 
 /**
  * Storefront search against the database.
@@ -31,7 +31,7 @@ export async function searchStorefront(client: SearchRpcClient, f: SearchFilters
       p_min_price: f.minPrice != null ? Number(tomanToIrr(toman(f.minPrice))) : null, // toman -> IRR, the single conversion
       p_max_price: f.maxPrice != null ? Number(tomanToIrr(toman(f.maxPrice))) : null,
       p_limit: limit,
-      p_offset: Math.max(0, offset),
+      p_offset: Math.min(MAX_SEARCH_OFFSET, Math.max(0, Math.floor(Number.isFinite(offset) ? offset : 0))),
     });
     if (error) {
       const denied = error.code === "42501" || /permission denied/i.test(error.message);

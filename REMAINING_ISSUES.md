@@ -1,3 +1,20 @@
+# Update — Phase 12
+**Closed in code (simulated only):** admin product CRUD, variants, stock, images and bulk pricing run through authorized PostgreSQL RPCs; storefront reads the same rows.
+**Still OPEN:** (1) nothing was run against a real Supabase project (PostgREST embed syntax, JWT, Storage service/policies) — follow `ADMIN_PRODUCTS.md` manual procedure; (2) other admin pages (content, finance, logistics, team, CMS, outfits, categories, fonts, stats) are still browser-local; the admin *category* page edits local categories, whereas the product form uses database categories; (3) removed local features (price history, "sell 1", reset); (4) sellers' own product-management UI is unchanged; (5) no payment gateway/refunds; (6) `npm audit`: 2 advisories (PostCSS inside next; fix needs next@16).
+
+# Update — Phase 11
+
+**Closed in code (verified on PGlite/PG16/jsdom only):** inventory delete/identity protection, seller-status visibility, zero-price rule, definer hardening, checkout recovery, IndexedDB commit handling, backup/restore validation and rollback, comments persistence results, local password policy, wardrobe scoring, search races/offset/indexes, About image fallback, admin session re-validation.
+
+**Still OPEN production blockers**
+1. Supabase backend is not deployed/verified (tables/migrations were absent when last observed; Cloudflare had only `NEXT_PUBLIC_BASE_PATH` and `NODE_VERSION`). Operator task — see SETUP-FA / MIGRATION_GUIDE.
+2. Admin business pages (products, content, finance, logistics, pricing, team, CMS, outfits, categories, fonts) are browser-local demo data; moving them to the backend (tables + RLS/RPC) is not done.
+3. No payment gateway; no refund/paid-order cancellation workflow; expiry runs only if `pg_cron` is enabled.
+4. Favorites, wardrobe, saved outfits, comments are per-browser; no account sync.
+5. Seller Center and order history exist only as far as the pages in `src/app/seller` and the cart confirmation go; nothing was verified against a real project.
+6. `npm audit`: PostCSS inside `next` (fix requires next@16, breaking).
+7. `pg_trgm` index and real-Supabase grants unverified.
+
 # Update — Phase 10
 - Admin pages still store their data in the browser; Supabase-mode login protects entry only. Migrate pages to RLS/RPC (see Phase 9 comparison). Critical.
 - Search: no trigram index (fine for small catalogs; add `pg_trgm` + GIN when large); not run on a real Supabase/PostgREST (RPC exposure, `categories` read for the filter unverified).

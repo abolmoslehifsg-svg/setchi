@@ -1,3 +1,18 @@
+# MIGRATION_GUIDE — Phase 12 additions (read first)
+- New: `supabase/migrations/20261223_admin_products.sql` (admin product RPCs, `product_images.storage_path`, bucket `product-images` + admin-only Storage write policies). Rollback: `supabase/migrations_down/20261223_admin_products.down.sql` (manual).
+- **Order:** `schema.sql` → `rls.sql` → `commerce.sql` → `20261215` … `20261222` → `20261223`. Existing database: run only `20261223` (re-runnable). `app_migrations` must list `20261223_admin_products`.
+- After deploying, promote an admin and follow `ADMIN_PRODUCTS.md` (Storage, Cloudflare env vars, manual test procedure on a real Supabase project).
+
+# MIGRATION_GUIDE — Phase 11 additions (read first)
+
+**Upgrade database:** re-run `supabase/rls.sql` and `supabase/commerce.sql` FIRST (they hold the new policies, the inventory trigger, the zero-price constraints and `create_order` with `v.price > 0` — the migration `20261221` does not redefine `create_order`), then run migrations in order, ending with:
+- `supabase/migrations/20261221_integrity_hardening.sql` (seller_is_listed, read policies, inventory policies/trigger, price constraints `NOT VALID`, definer search_path, revokes, `app_migrations` locked down). **Run it after 20261218–20261220; never re-run 20261218/19 after it** (they would restore the older policies).
+- `supabase/migrations/20261222_search_indexes.sql` (indexes; optional pg_trgm index inside a guarded block).
+**New database:** `schema.sql` → `rls.sql` → `commerce.sql` → `20261215`, `20261217`, `20261218`, `20261219`, `20261220`, `20261221`, `20261222`.
+`app_migrations` should then also list `20261221_integrity_hardening` and `20261222_search_indexes`.
+Legacy zero-priced variants: find them with `select id from public.product_variants where price <= 0;` — they stay in the table (constraint is `NOT VALID`) but cannot be bought or found; fix the prices, then `alter table public.product_variants validate constraint product_variants_price_positive;`.
+
+
 # MIGRATION_GUIDE (current as of Phase 8)
 Never run these against production first. Use a staging project and a backup. Requires Node >= 22.22.2 for the app tooling (`engines`, `.nvmrc`).
 

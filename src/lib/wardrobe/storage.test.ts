@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WardrobeItem } from "./types";
 
@@ -86,5 +86,41 @@ describe("wardrobe storage (IndexedDB + localStorage fallback)", () => {
     vi.resetModules();
     const s4 = await import("./storage");
     expect(Array.isArray(await s4.loadItemsAsync())).toBe(true);
+  });
+
+  it("a transaction that ABORTS after put() succeeded is not reported as saved: localStorage backup is written and kept", async () => {
+    const s = await fresh();
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...a: Parameters<typeof put>) {
+      const r = put.apply(this, a);
+      queueMicrotask(() => this.transaction.abort()); // request succeeded, commit never happens
+      return r;
+    });
+    expect(await s.saveItemsAsync([item("kept")])).toEqual({ ok: true }); // ok only because the fallback copy was stored
+    expect(JSON.parse(localStorage.getItem(LS)!).map((i: { id: string }) => i.id)).toEqual(["kept"]);
+    vi.restoreAllMocks();
+    vi.resetModules();
+    const s2 = await import("./storage");
+    expect((await s2.loadItemsAsync()).map((i) => i.id)).toEqual(["kept"]); // recoverable after reload
+  });
+
+  it("an abort during the migration of a localStorage backup keeps the backup (it is removed only after commit)", async () => {
+    localStorage.setItem(LS, JSON.stringify([item("legacy")]));
+    const s = await fresh();
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...a: Parameters<typeof put>) {
+      const r = put.apply(this, a);
+      queueMicrotask(() => this.transaction.abort());
+      return r;
+    });
+    expect((await s.loadItemsAsync()).map((i) => i.id)).toEqual(["legacy"]);
+    expect(JSON.parse(localStorage.getItem(LS)!)).toHaveLength(1); // still there
+  });
+
+  it("a synchronous put() failure (e.g. DataCloneError) rejects instead of hanging", async () => {
+    const s = await fresh();
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new DOMException("clone", "DataCloneError"); });
+    expect(await s.saveItemsAsync([item("c")])).toEqual({ ok: true });
+    expect(localStorage.getItem(LS)).not.toBeNull();
   });
 });

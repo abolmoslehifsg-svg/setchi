@@ -90,6 +90,31 @@ export default function AdminLayout({
     };
   }, [router, isLoginPage]);
 
+  // Supabase mode: role changes, sign-out in another tab and token expiry are noticed by re-validating with the server on
+  // focus / when the tab becomes visible and every 5 minutes. Fails CLOSED: if the check cannot confirm an admin, the panel
+  // is left (a flaky network therefore also means signing in again).
+  useEffect(() => {
+    if (adminAuthMode() !== "supabase" || isLoginPage) return;
+    let alive = true;
+    const recheck = () => {
+      void refreshAdminSession().then((s) => {
+        if (!alive || s) return;
+        setAuthed(false);
+        router.replace("/admin/login/");
+      });
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") recheck(); };
+    const timer = window.setInterval(recheck, 5 * 60_000);
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [router, isLoginPage]);
+
   if (!ready) {
     return (
       <div

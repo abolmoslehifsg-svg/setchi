@@ -188,7 +188,7 @@ begin
   join public.products p on p.id = v.product_id
   join public.sellers s on s.id = p.seller_id
   join public.inventory i on i.variant_id = v.id
-  where v.is_active and p.status = 'active' and s.status = 'approved'
+  where v.is_active and v.price > 0 and p.status = 'active' and s.status = 'approved'
   order by l.variant_id;
 
   select count(*) into n_found from _priced;
@@ -391,25 +391,54 @@ begin
 end;
 $$;
 
--- ---------- inventory counter protection ----------
--- Sellers may edit stock (quantity) of their own variants, but never the reservation counter.
+-- ---------- inventory protection ----------
+-- Sellers may edit the stock (quantity) of their own variants. They can never: touch the reservation counter, delete a stock
+-- row, re-point a stock row to another variant, or lower quantity below what is reserved (that would oversell paid/pending
+-- orders). Nobody (not even a service role) may delete a row that still has reservations.
 create or replace function public.inventory_guard_reserved()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+declare api boolean := current_user in ('anon', 'authenticated'); -- inside our security-definer functions current_user is the owner
 begin
-  -- current_user (not the `role` setting): inside our security-definer functions it is the function owner, so they may write
-  if current_user in ('anon', 'authenticated') then
+  if tg_op = 'DELETE' then
+    if old.reserved > 0 then
+      raise exception 'stock with active reservations can not be deleted' using errcode = '23503';
+    end if;
+    -- pg_trigger_depth() = 1: a direct DELETE. A cascade from deleting an (unused) variant runs one level deeper and is allowed.
+    if api and pg_trigger_depth() = 1 then
+      raise exception 'stock rows can not be deleted through the API; deactivate the variant instead' using errcode = '42501';
+    end if;
+    return old;
+  end if;
+  if api then
     if tg_op = 'INSERT' and new.reserved <> 0 then
       raise exception 'reserved is managed by the order functions' using errcode = '42501';
-    elsif tg_op = 'UPDATE' and new.reserved is distinct from old.reserved then
-      raise exception 'reserved is managed by the order functions' using errcode = '42501';
+    elsif tg_op = 'UPDATE' then
+      if new.variant_id is distinct from old.variant_id then
+        raise exception 'variant_id of a stock row is immutable' using errcode = '42501';
+      end if;
+      if new.reserved is distinct from old.reserved then
+        raise exception 'reserved is managed by the order functions' using errcode = '42501';
+      end if;
+    end if;
+    if new.quantity < new.reserved then
+      raise exception 'quantity can not be lower than the reserved amount' using errcode = '23514';
     end if;
   end if;
   return new;
 end;
 $$;
 drop trigger if exists inventory_guard_reserved on public.inventory;
-create trigger inventory_guard_reserved before insert or update on public.inventory
+create trigger inventory_guard_reserved before insert or update or delete on public.inventory
   for each row execute function public.inventory_guard_reserved();
+
+-- Free (zero-priced) products are not supported: money flows (payment attempts, ledger) require positive amounts.
+-- NOT VALID = enforced for every new/changed row without failing on legacy rows.
+alter table public.product_variants drop constraint if exists product_variants_price_check;
+alter table public.product_variants drop constraint if exists product_variants_price_positive;
+alter table public.product_variants add constraint product_variants_price_positive
+  check (price between 1 and 9007199254740991) not valid;
+alter table public.order_items drop constraint if exists order_items_unit_price_positive;
+alter table public.order_items add constraint order_items_unit_price_positive check (unit_price > 0) not valid;
 
 -- ---------- payment attempts (gateway initiation records; written by the server only) ----------
 create table if not exists public.payment_attempts (
@@ -630,3 +659,18 @@ revoke all on function public._post_payment_journal(uuid, text) from public, ano
 revoke all on function public.reconcile_ledger() from public, anon, authenticated;
 revoke all on public.ledger_entries from anon, authenticated;
 grant select on public.ledger_entries to authenticated;
+
+-- ---------- SECURITY DEFINER hardening ----------
+-- `search_path = public` alone still lets pg_temp shadow relations; every definer function must pin `public, pg_temp`.
+do $$
+declare f record;
+begin
+  for f in
+    select p.oid::regprocedure as sig from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute format('alter function %s set search_path = public, pg_temp', f.sig);
+  end loop;
+end $$;

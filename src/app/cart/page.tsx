@@ -24,12 +24,14 @@ import {
 import { normalizeIranMobile } from "@/lib/phone";
 import { maxQuantityFor } from "@/lib/cart-rules";
 import { formatIrrAsToman } from "@/lib/money";
+import { readOrder, readOrderWithRetry } from "@/lib/marketplace/orders-client";
 import { useLiveCatalog } from "@/lib/use-live-catalog";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
 import { getSessionUser } from "@/lib/marketplace/auth";
+import { clearOrderRecovery, loadOrderRecovery, markOrderRecoveryVerified, saveOrderRecovery, type OrderRecovery } from "@/lib/marketplace/order-recovery";
 import { useCustomerSession } from "@/lib/customer-auth";
 import {
-  attemptKey, clearAttemptKey, fetchOrderStatus, placeServerOrder,
+  attemptKey, clearAttemptKey, placeServerOrder,
   type PlaceOrderResult, type RpcClient, type ServerOrderStatus,
 } from "@/lib/marketplace/orders-client";
 
@@ -77,7 +79,12 @@ export default function CartPage() {
   const [city, setCity] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const inFlight = useRef(false); // synchronous guard: state updates are batched, so rapid clicks could all pass a state check
-  const [online, setOnline] = useState<{ result: Extract<PlaceOrderResult, { ok: true }>; status: ServerOrderStatus } | null>(null);
+  /** `verified`: the order was read back from the server. false = created, but its status could not be fetched yet (cart + key are kept). */
+  const [online, setOnline] = useState<{ result: Extract<PlaceOrderResult, { ok: true }>; status: ServerOrderStatus; verified: boolean } | null>(null);
+  const [recovery, setRecovery] = useState<OrderRecovery | null>(null);
+  const [lookupCode, setLookupCode] = useState("");
+  const [lookupMsg, setLookupMsg] = useState("");
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [onlineError, setOnlineError] = useState("");
 
   useEffect(() => {
@@ -102,6 +109,32 @@ export default function CartPage() {
       setNote(p.customer.note);
     }
   }, []);
+
+  // Refresh / new tab after an order was created: load the recovery record. An order whose status was never
+  // confirmed to the customer is re-read automatically (cart + key were kept, so nothing was lost).
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const rec = loadOrderRecovery();
+    setRecovery(rec);
+    if (!rec || rec.verified || Date.now() - rec.createdAt > 7 * 86_400_000) return;
+    if (!sessionReady || customer?.source !== "supabase") return;
+    const sb = getSupabase() as unknown as RpcClient | null;
+    if (!sb) return;
+    let active = true;
+    void readOrderWithRetry(sb, { id: rec.orderId }).then((read) => {
+      if (!active) return;
+      const result = resultFromRecord(rec);
+      if (read.kind === "ok") {
+        markOrderRecoveryVerified();
+        clearAttemptKey();
+        clearCart();
+        setOnline({ result, status: { status: read.order.status, expiresAt: read.order.expiresAt, totalIrr: read.order.totalIrr }, verified: true });
+      } else if (read.kind === "not_found") clearOrderRecovery();
+      else setOnline({ result, status: null, verified: false });
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run when the session becomes known; helpers are stable in behaviour
+  }, [sessionReady, customer?.source]);
 
   // the logged-in customer's display name pre-fills the form once (never overwrites what was typed)
   useEffect(() => {
@@ -164,12 +197,69 @@ export default function CartPage() {
     }
   };
 
+  /** Reads the order back; on success shows the confirmation and releases cart + key, otherwise keeps them. */
+  const confirmFromServer = async (sb: RpcClient, result: Extract<PlaceOrderResult, { ok: true }>) => {
+    const read = await readOrderWithRetry(sb, { id: result.orderId });
+    if (read.kind === "ok") {
+      markOrderRecoveryVerified();
+      clearAttemptKey();
+      clearCart();
+      setOnline({ result, status: { status: read.order.status, expiresAt: read.order.expiresAt, totalIrr: read.order.totalIrr }, verified: true });
+      return true;
+    }
+    setOnline({ result, status: null, verified: false });
+    return false;
+  };
+
+  const resultFromRecord = (r: OrderRecovery): Extract<PlaceOrderResult, { ok: true }> =>
+    ({ ok: true, orderId: r.orderId, code: r.code, subtotalIrr: r.subtotalIrr, shippingIrr: r.shippingIrr, totalIrr: r.totalIrr });
+
+  const retryStatus = async () => {
+    const sb = getSupabase() as unknown as RpcClient | null;
+    if (!sb || !online || lookupBusy) return;
+    setLookupBusy(true);
+    try { await confirmFromServer(sb, online.result); } finally { setLookupBusy(false); }
+  };
+
+  /** Finds an order by its public code (ST-…) or id; RLS only returns the caller's own orders. */
+  const lookupOrder = async () => {
+    const sb = getSupabase() as unknown as RpcClient | null;
+    const raw = lookupCode.trim();
+    if (!sb || !raw || lookupBusy) return;
+    setLookupBusy(true);
+    setLookupMsg("");
+    try {
+      const read = await readOrder(sb, /^[0-9a-f-]{36}$/i.test(raw) ? { id: raw } : { code: raw });
+      if (read.kind === "network") { setLookupMsg("ارتباط با سرور برقرار نشد؛ دوباره تلاش کن."); return; }
+      if (read.kind === "not_found") { setLookupMsg("سفارشی با این کد برای حساب تو پیدا نشد (مطمئن شو با همان حساب وارد شده‌ای)."); return; }
+      const o = read.order;
+      setOnline({
+        result: { ok: true, orderId: o.id, code: o.code ?? raw, subtotalIrr: o.subtotalIrr ?? o.totalIrr - (o.shippingIrr ?? 0), shippingIrr: o.shippingIrr ?? 0, totalIrr: o.totalIrr },
+        status: { status: o.status, expiresAt: o.expiresAt, totalIrr: o.totalIrr },
+        verified: true,
+      });
+    } finally { setLookupBusy(false); }
+  };
+
   if (items.length === 0 && !done && !pending && !online) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-24 text-center" dir="rtl">
         <h1 className="text-3xl font-bold mb-4">سبد خرید</h1>
         <p className="text-[var(--secondary)] mb-8">سبد خریدت خالیه</p>
         <Link href="/products/" className="inline-flex rounded-full bg-[var(--foreground)] px-8 py-3 text-sm font-medium text-[var(--background)]">مشاهده محصولات</Link>
+        {isSupabaseConfigured() && (
+          <section className="mt-12 text-right" aria-label="پیگیری سفارش">
+            <h2 className="text-sm font-semibold mb-2">سفارش ثبت‌شده را پیدا کن</h2>
+            {recovery && <p className="text-xs text-[var(--secondary)] mb-2">آخرین سفارش روی این دستگاه: <b dir="ltr">{recovery.code}</b></p>}
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void lookupOrder(); }}>
+              <input dir="ltr" value={lookupCode} onChange={(e) => setLookupCode(e.target.value)} placeholder={recovery?.code ?? "ST-XXXXXXXXXX"} aria-label="کد سفارش"
+                className="flex-1 rounded-xl border border-[var(--border)] px-3 py-2 text-sm" />
+              <button type="submit" disabled={lookupBusy || !lookupCode.trim()} className="rounded-full border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-50">پیگیری</button>
+            </form>
+            {lookupMsg && <p className="text-xs text-red-600 mt-2" role="alert">{lookupMsg}</p>}
+            {!customer && sessionReady && <p className="text-xs text-[var(--secondary)] mt-2">برای پیگیری سفارش ابتدا وارد حساب شو.</p>}
+          </section>
+        )}
       </div>
     );
   }
@@ -260,9 +350,10 @@ export default function CartPage() {
         setOnlineError(result.retryable ? `${result.message} (با همان دکمه دوباره تلاش کن؛ سفارش تکراری ثبت نمی‌شود.)` : result.message);
         return;
       }
-      clearAttemptKey();
-      clearCart();
-      setOnline({ result, status: await fetchOrderStatus(sb, result.orderId) });
+      // 1) persist what the server returned BEFORE touching anything else, 2) read the order back,
+      // 3) only then clear the cart and the idempotency key. A failed read keeps both: re-submitting returns the same order.
+      saveOrderRecovery({ orderId: result.orderId, code: result.code, subtotalIrr: result.subtotalIrr, shippingIrr: result.shippingIrr, totalIrr: result.totalIrr, createdAt: Date.now(), verified: false });
+      await confirmFromServer(sb, result);
     } finally {
       inFlight.current = false;
       setSubmitting(false);
@@ -296,7 +387,14 @@ export default function CartPage() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16" dir="rtl">
         <h1 className="text-2xl font-bold mb-2">سفارش ثبت شد · {r.code}</h1>
-        <p className="text-sm mb-1">وضعیت: <b>{online.status?.status === "pending_payment" || !online.status ? "در انتظار پرداخت" : online.status.status}</b></p>
+        {!online.verified && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 mb-3 text-xs text-amber-800" role="alert">
+            سفارش روی سرور ثبت شده است، اما وضعیت آن هنوز از سرور خوانده نشد. سبد و شناسه‌ی درخواست نگه داشته شده‌اند و ثبت دوباره، سفارش تکراری نمی‌سازد.
+            کد سفارش را نگه دار: <b dir="ltr">{r.code}</b>
+            <div className="mt-2"><button type="button" onClick={() => void retryStatus()} disabled={lookupBusy} className="rounded-full border border-amber-400 px-3 py-1 disabled:opacity-50">{lookupBusy ? "در حال بررسی…" : "بررسی دوباره‌ی وضعیت"}</button></div>
+          </div>
+        )}
+        <p className="text-sm mb-1">وضعیت: <b>{!online.status ? "نامشخص (خوانده نشد)" : online.status.status === "pending_payment" ? "در انتظار پرداخت" : online.status.status}</b></p>
         <p className="text-sm mb-1">جمع کالا: {formatIrrAsToman(r.subtotalIrr)} · ارسال: {formatIrrAsToman(r.shippingIrr)}</p>
         <p className="text-sm mb-4 font-semibold">قابل پرداخت: {formatIrrAsToman(r.totalIrr)}</p>
         <p className="text-xs text-amber-700 mb-3" role="note">
@@ -306,7 +404,7 @@ export default function CartPage() {
           موجودی برای مدت محدود برایت نگه داشته می‌شود و در صورت عدم پرداخت آزاد می‌شود. مبالغ را سرور محاسبه کرده است.
           {online.status?.expiresAt ? ` مهلت: ${new Date(online.status.expiresAt).toLocaleString("fa-IR")}` : ""}
         </p>
-        <Link href="/products/" className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]">ادامه خرید</Link>
+        <Link href="/products/" onClick={() => { if (online.verified) clearOrderRecovery(); }} className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]">ادامه خرید</Link>
       </div>
     );
   }

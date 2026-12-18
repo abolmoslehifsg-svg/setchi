@@ -145,8 +145,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   aboutTitle: "مد مردانه، ساده‌تر و هوشمندتر",
   aboutBody:
     "SETCHI کمک می‌کند از لباس‌هایی که داری بهتر استفاده کنی و ترکیب‌های کاربردی بسازی.",
-  aboutImage:
-    "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&q=80",
+  /** empty = the bundled local illustration (src/assets/about-store.svg); an admin may set a URL or upload */
+  aboutImage: "",
   aboutCtaLabel: "شروع با کمد من",
   aboutCtaHref: "/wardrobe/",
 

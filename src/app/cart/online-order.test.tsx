@@ -20,6 +20,7 @@ const h = vi.hoisted(() => {
     orderRow: { status: "pending_payment", expires_at: "2030-01-01T00:00:00Z", grand_total: 17_800_000 } as unknown,
     catalogRequests: 0,
     ordersReads: 0,
+    ordersFail: 0, // the next N reads of `orders` fail like a dropped connection
     stock: {} as Record<string, number>, // storefront_stock.available per variant uuid
     tables: [] as string[],
   };
@@ -30,7 +31,11 @@ const h = vi.hoisted(() => {
         eq: () => q,
         order: () => q,
         maybeSingle: async () => {
-          if (table === "orders") { s.ordersReads++; return { data: s.orderRow, error: null }; }
+          if (table === "orders") {
+            s.ordersReads++;
+            if (s.ordersFail > 0) { s.ordersFail--; return { data: null, error: { message: "Failed to fetch" } }; }
+            return { data: s.orderRow, error: null };
+          }
           return { data: table === "profiles" ? { display_name: "علی رضایی" } : null, error: null };
         },
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
@@ -66,6 +71,7 @@ vi.mock("@/components/SafeImage", () => ({ default: () => null }));
 
 import CartPage from "./page";
 import { CartProvider } from "@/context/CartContext";
+import { ORDER_RETRY } from "@/lib/marketplace/orders-client";
 
 const user = { id: "00000000-0000-4000-8000-0000000000a1", email: "ali@example.com", user_metadata: {} };
 /** sets what the storefront_stock view reports for a variant; `inventory` in fixtures is only shorthand for that */
@@ -103,8 +109,8 @@ const clickOrder = async () => { await act(async () => { orderButton()!.click();
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
-  h.s.stock = {}; h.s.tables = [];
-  Object.assign(h.s, { session: { access_token: "t", user }, catalog: [catalogRow([variant(VAR_M, "M"), variant(VAR_L, "L")])], catalogError: null, rpcCalls: [], rpcReply: [], catalogRequests: 0, ordersReads: 0,
+  h.s.stock = {}; h.s.tables = []; h.s.ordersFail = 0; ORDER_RETRY.delayMs = 0;
+  Object.assign(h.s, { session: { access_token: "t", user }, catalog: [catalogRow([variant(VAR_M, "M"), variant(VAR_L, "L")])], catalogError: null, rpcCalls: [], rpcReply: [], catalogRequests: 0, ordersReads: 0, ordersFail: 0,
     orderRow: { status: "pending_payment", expires_at: "2030-01-01T00:00:00Z", grand_total: 18_300_000 } });
   h.s.listeners.clear();
   el = document.createElement("div"); document.body.appendChild(el); root = createRoot(el);
@@ -266,5 +272,78 @@ describe("what can be ordered online", () => {
     await mount();
     expect(el.textContent).toMatch(/ارتباط با سرور/);
     expect(orderButton()).toBeUndefined();
+  });
+});
+
+describe("checkout recovery (order created, but its status could not be read back)", () => {
+  const retryButton = () => [...el.querySelectorAll("button")].find((b) => /بررسی دوباره/.test(b.textContent ?? "")) as HTMLButtonElement | undefined;
+
+  it("network failure while reading the status: cart AND idempotency key are kept, the code is shown with a warning and the recovery record is stored", async () => {
+    h.s.rpcReply.push(ok());
+    h.s.ordersFail = 99;
+    await mount(); fillForm(); await clickOrder();
+    expect(el.textContent).toContain("ST-ABC123");
+    expect(el.textContent).toContain("هنوز از سرور خوانده نشد");
+    expect(el.textContent).not.toContain("در انتظار پرداخت</b>");
+    expect(localStorage.getItem("setchi_cart")).toContain(VAR_M); // NOT cleared
+    expect(sessionStorage.getItem("setchi_order_attempt_v1")).toBeTruthy(); // key NOT cleared
+    const rec = JSON.parse(localStorage.getItem("setchi_last_order_v1")!);
+    expect(rec).toMatchObject({ orderId: V(500), code: "ST-ABC123", totalIrr: 18_300_000, verified: false });
+    expect(h.s.ordersReads).toBe(3); // bounded retries
+  });
+
+  it("'retry' after the network is back reads the real status, then (and only then) clears cart and key", async () => {
+    h.s.rpcReply.push(ok());
+    h.s.ordersFail = 99;
+    await mount(); fillForm(); await clickOrder();
+    h.s.ordersFail = 0;
+    await act(async () => { retryButton()!.click(); await new Promise((r) => setTimeout(r, 15)); });
+    expect(el.textContent).not.toContain("هنوز از سرور خوانده نشد");
+    expect(el.textContent).toContain("در انتظار پرداخت");
+    expect(localStorage.getItem("setchi_cart")).toBe("[]");
+    expect(sessionStorage.getItem("setchi_order_attempt_v1")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("setchi_last_order_v1")!).verified).toBe(true);
+  });
+
+  it("a refresh after the failed read re-reads the order from the stored record (no second create_order) and restores the confirmation", async () => {
+    h.s.rpcReply.push(ok());
+    h.s.ordersFail = 99;
+    await mount(); fillForm(); await clickOrder();
+    act(() => root.unmount()); root = createRoot(el);
+    h.s.ordersFail = 0; h.s.rpcCalls.length = 0;
+    await mount(JSON.parse(localStorage.getItem("setchi_cart")!));
+    await tick(); await tick();
+    expect(h.s.rpcCalls).toHaveLength(0);
+    expect(el.textContent).toContain("ST-ABC123");
+    expect(el.textContent).toContain("در انتظار پرداخت");
+    expect(localStorage.getItem("setchi_cart")).toBe("[]");
+  });
+
+  it("re-submitting while the status is still unknown returns the SAME order (same idempotency key), never a second one", async () => {
+    h.s.rpcReply.push(ok(), ok());
+    h.s.ordersFail = 99;
+    await mount(); fillForm(); await clickOrder();
+    const key1 = h.s.rpcCalls[0].args.p_idempotency_key;
+    act(() => root.unmount()); root = createRoot(el);
+    h.s.ordersFail = 0; localStorage.removeItem("setchi_last_order_v1"); // simulate losing the recovery record: only cart + key remain
+    await mount(JSON.parse(localStorage.getItem("setchi_cart")!)); fillForm(); await clickOrder();
+    expect(h.s.rpcCalls[1].args.p_idempotency_key).toBe(key1);
+    expect(el.textContent).toContain("ST-ABC123");
+  });
+
+  it("an empty cart offers a lookup by order code; unknown codes say so, network errors do not claim 'not found'", async () => {
+    await mount([]);
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="کد سفارش"]')!;
+    const set = (v: string) => act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, v); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    const submit = async () => { await act(async () => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 15)); }); };
+    set("st-abc123"); h.s.ordersFail = 1; await submit();
+    expect(el.textContent).toContain("ارتباط با سرور برقرار نشد");
+    expect(el.textContent).not.toContain("پیدا نشد");
+    h.s.orderRow = null; await submit();
+    expect(el.textContent).toContain("پیدا نشد");
+    h.s.orderRow = { id: V(500), order_code: "ST-ABC123", status: "paid", expires_at: null, grand_total: 18_300_000, subtotal: 17_800_000, shipping_total: 500_000 };
+    await submit();
+    expect(el.textContent).toContain("ST-ABC123");
+    expect(el.textContent).toContain("paid");
   });
 });

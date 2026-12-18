@@ -1,7 +1,5 @@
 import { formatToman } from "@/lib/money";
 import { Product } from "@/types";
-import { CATALOG_STORAGE_KEY } from "@/lib/catalog-storage";
-import { readJson } from "@/lib/storage";
 
 /** Shown when a product has no real photo (also used by the admin catalog). */
 export const FALLBACK_IMAGE =
@@ -199,14 +197,12 @@ export type LiveProduct = Product & {
   brandFa?: string;
 };
 
-/** Admin-edited catalog, or null when none was saved. An empty array is an intentional clear. */
-function readLiveCatalog(): LiveProduct[] | null {
-  const stored = readJson<unknown>(CATALOG_STORAGE_KEY, null);
-  return Array.isArray(stored) ? (stored as LiveProduct[]) : null;
-}
-
+/**
+ * Demo mode only (Supabase not configured): the bundled sample catalog. Admin-created products live in the database
+ * (see src/lib/marketplace/admin-products-client.ts); nothing is read from localStorage here.
+ */
 export function getAllProducts(includeDrafts = false): LiveProduct[] {
-  const list = readLiveCatalog() ?? products;
+  const list: LiveProduct[] = products;
   return includeDrafts ? list : list.filter((p) => p.status !== "draft");
 }
 

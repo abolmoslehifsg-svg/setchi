@@ -93,3 +93,8 @@ Still open and **blocking release**:
 3. `review` attempts (money received, order not completed) have **no refund/resolution workflow** — they are only flagged (`reconcile_ledger`). A customer could be charged for an expired order until someone acts. High.
 4. All items of the previous list (admin auth, storefront↔DB, seller UI, returns/refunds, pg_cron verification) remain open.
 5. Callback endpoint authentication/rate limiting is not designed yet (settlement triggers a provider call per request).
+
+## Phase 13 audit (2026-12-18)
+- Category management now uses Supabase in configured mode; demo mode remains local and is labelled. Existing categories saved only in old browser localStorage are not automatically migrated to Supabase.
+- Product detail now prefers the database category label for custom categories.
+- Validation of the updated frontend is pending: dependency installation timed out under Node 22.16.0 (project requires >=22.22.2).

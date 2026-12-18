@@ -111,7 +111,7 @@ export function ProductDetail({
         </div>
 
         <div>
-          <p className="text-sm text-[var(--accent)] font-medium">{categoryLabel(product.category)}</p>
+          <p className="text-sm text-[var(--accent)] font-medium">{product.categoryFa || categoryLabel(product.category)}</p>
           <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">{product.nameFa}</h1>
           <div className="mt-4">
             {product.source === "db" ? (

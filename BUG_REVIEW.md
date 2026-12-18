@@ -173,3 +173,9 @@ Legend: CONFIRMED (reproduced in source and fixed) · ALREADY-OK (previous fix v
 | P2 external Unsplash images, nearly empty `public/` | **CONFIRMED**, prototype limitation | not changed (needs licensed assets decision) |
 | Seller pages "mostly placeholder", auth local, admin localStorage, no provider/refund workflow | already tracked as open blockers | unchanged |
 Audit's own limits: it could not run npm ci (Node 22.16.0 < 22.22.2 — consistent with the engines finding), so it did not reproduce tests.
+
+# Phase 13 — static-export and category consistency audit (2026-12-18)
+- **Fixed in code:** the admin category manager now reads/writes `public.categories` under the existing `categories_admin` RLS policy whenever Supabase is configured; browser-local category storage remains only in explicitly labelled demo mode. A delete blocked by a product foreign key is surfaced instead of pretending it succeeded.
+- **Fixed in code:** database product detail pages now display the database category's Persian label (`categoryFa`) rather than falling back to the local built-in category dictionary (which does not contain custom database categories).
+- **Not verified:** TypeScript, lint, Vitest and static export could not be run in this environment. `npm ci` timed out; available Node is 22.16.0 while the project and jsdom require >=22.22.2.
+- **Production blockers remain:** seller center is placeholder; payment/refunds are absent; several CMS/admin modules remain browser-local; no end-to-end test against Cloudflare + Supabase Auth/PostgREST/Storage has been performed. See `REMAINING_ISSUES.md` and `PRODUCTION_READINESS.md`.

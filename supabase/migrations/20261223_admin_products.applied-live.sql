@@ -1,0 +1,7 @@
+-- NOTE: This is a reconciliation marker, not a replayable migration.
+-- The live migration `20261223_admin_products` was applied through the Supabase MCP.
+-- It adds product_images.storage_path, admin_save_product, admin_set_product_status,
+-- admin_delete_product, admin_bulk_price, admin_list_orphan_images, guarded grants,
+-- and the product-images Storage bucket/policies.
+-- Pull the canonical migration from the live database with Supabase CLI before using
+-- this directory as a fresh-environment migration source.

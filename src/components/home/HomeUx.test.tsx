@@ -7,7 +7,6 @@ import { createRoot, type Root } from "react-dom/client";
 const h = vi.hoisted(() => ({ user: null as null | { displayName: string; username: string } }));
 vi.mock("next/link", () => ({ default: (p: { href: string; children: unknown; className?: string }) => createElement("a", { href: p.href, className: p.className }, p.children as never) }));
 vi.mock("@/lib/customer-auth", () => ({ useCustomerSession: () => ({ user: h.user }) }));
-vi.mock("@/assets/hero-outfit.jpg", () => ({ default: { src: "/hero-outfit.jpg", width: 800, height: 1000 } }));
 
 import { HomeHero } from "@/components/HomeHero";
 import { HowItWorks } from "@/components/HowItWorks";

@@ -4,7 +4,6 @@ import { safeHref } from "@/lib/safe-url";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import heroFallback from "@/assets/hero-outfit.jpg";
 import { resolveHeroImage } from "@/lib/hero-image";
 import {
   DEFAULT_SITE_CONTENT,
@@ -15,13 +14,16 @@ import {
 import { useCustomerSession } from "@/lib/customer-auth";
 import { WardrobeToOutfit } from "@/components/home/HeroShowcase";
 
+/** Bundled default hero photo (public/home). A plain path, not a module import, so a missing file can never break typecheck. */
+const HERO_FALLBACK = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/home/hero-outfit.jpg`;
+
 export function HomeHero() {
   const [c, setC] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
   const { user } = useCustomerSession();
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const configured = resolveHeroImage(c.heroImage);
   // empty / invalid / failed-to-load ⇒ the bundled local image, so the hero is never an empty box
-  const heroSrc = configured && configured !== failedSrc ? configured : heroFallback;
+  const heroSrc = configured && configured !== failedSrc ? configured : HERO_FALLBACK;
 
   useEffect(() => {
     const sync = () => setC(loadSiteContent());

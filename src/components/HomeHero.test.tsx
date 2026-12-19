@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/link", () => ({ default: (p: { href: string; children: unknown }) => createElement("a", { href: p.href }, p.children as never) }));
 vi.mock("@/lib/customer-auth", () => ({ useCustomerSession: () => ({ user: null }) }));
-vi.mock("@/assets/hero-outfit.jpg", () => ({ default: { src: "/_next/static/media/hero-outfit.abc.svg", width: 800, height: 1000 } }));
 
 import { HomeHero } from "./HomeHero";
 import { SITE_CONTENT_KEY } from "@/lib/site-content";
@@ -21,14 +20,14 @@ afterEach(() => { act(() => root.unmount()); el.remove(); });
 describe("HomeHero image", () => {
   it("default content: the bundled local image (no external host, never empty)", async () => {
     await render();
-    expect(heroImg().getAttribute("src")).toContain("/_next/static/media/hero-outfit");
+    expect(heroImg().getAttribute("src")).toContain("/home/hero-outfit.jpg");
     expect(heroImg().getAttribute("alt")).toBeTruthy();
   });
   it("an empty / whitespace / invalid configured image falls back to the bundled one", async () => {
     for (const v of ["", "   ", "javascript:alert(1)", 42]) {
       localStorage.clear(); store(v);
       await render();
-      expect(heroImg().getAttribute("src")).toContain("hero-outfit");
+      expect(heroImg().getAttribute("src")).toContain("/home/hero-outfit.jpg");
       act(() => root.unmount()); el.remove();
     }
   });
@@ -37,6 +36,6 @@ describe("HomeHero image", () => {
     await render();
     expect(heroImg().getAttribute("src")).toContain("cdn.example.com");
     await act(async () => { heroImg().dispatchEvent(new Event("error")); });
-    expect(heroImg().getAttribute("src")).toContain("hero-outfit");
+    expect(heroImg().getAttribute("src")).toContain("/home/hero-outfit.jpg");
   });
 });

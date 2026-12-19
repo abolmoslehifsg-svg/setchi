@@ -75,7 +75,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   heroTitleLine2: "که هنوز نساختی.",
   heroLead:
     "ستچی یک کمد هوشمند مردانه است؛ دستیار استایل و گالری استایل‌ها هم برای الهام گرفتن کنارش هستند.",
-  /** Empty = the bundled illustration (src/assets/hero-outfit.jpg). Admin may override with a URL or an upload. */
+  /** Empty = the bundled illustration (public/home/hero-outfit.jpg). Admin may override with a URL or an upload. */
   heroImage: "",
   ctaPrimaryLabel: "شروع با کمد من",
   ctaPrimaryHref: "/wardrobe/",

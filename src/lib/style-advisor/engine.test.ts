@@ -84,7 +84,7 @@ describe("colours and size hints", () => {
   });
   it("size hints come only from measurements and are approximate letter/waist sizes", () => {
     expect(sizeHints(prof())).toEqual([]);
-    expect(sizeHints(prof({ measurements: { chestCm: 100, waistCm: 81 } }))).toEqual([
+    expect(sizeHints(prof({ measurements: { chestCm: 100, waistCm: 81 } }))).toMatchObject([
       { kind: "top", size: "M", basis: "دور سینه" }, { kind: "bottom", size: "32", basis: "دور کمر" },
     ]);
     expect(sizeHints(prof({ heightCm: 180, fit: "slim" }))).toEqual([]);

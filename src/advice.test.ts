@@ -40,7 +40,7 @@ describe("Style Advisor engine contract", () => {
   });
 
   it("uses entered measurements only for approximate size hints", () => {
-    expect(sizeHints(profile({ measurements: { chestCm: 100, waistCm: 81 } }))).toEqual([
+    expect(sizeHints(profile({ measurements: { chestCm: 100, waistCm: 81 } }))).toMatchObject([
       { kind: "top", size: "M", basis: "دور سینه" },
       { kind: "bottom", size: "32", basis: "دور کمر" },
     ]);

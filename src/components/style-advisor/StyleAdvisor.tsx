@@ -168,35 +168,67 @@ export function StyleAdvisor() {
             ))}
           </div>
 
-          {advice.sizeHints.length > 0 && (
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
-              <h3 className="font-semibold">سایز برای شروع</h3>
-              <ul className="mt-1 text-sm text-[var(--secondary)] list-disc pr-5">
-                {advice.sizeHints.map((h) => <li key={h.kind}>{h.kind === "top" ? "بالاتنه" : "شلوار"}: {h.size} (بر اساس {h.basis})</li>)}
+          {advice.measurementNotes.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4" data-testid="measurement-notes">
+              <h3 className="font-semibold">اندازه‌هایت چطور استفاده شد</h3>
+              <ul className="mt-2 space-y-2 text-sm text-[var(--secondary)]">
+                {advice.measurementNotes.map((n) => <li key={n.field}><span className="font-medium text-[var(--foreground)]">{n.label} ({n.value}):</span> {n.usedFor}</li>)}
               </ul>
-              <p className="mt-1 text-xs text-[var(--secondary)]">حدس تقریبی است؛ جدول سایز هر محصول تعیین‌کننده است.</p>
             </div>
           )}
 
-          <div>
-            <h3 className="font-semibold mb-2">ترکیب رنگ‌ها</h3>
+          {advice.sizeHints.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
+              <h3 className="font-semibold">سایز تقریبی برای شروع</h3>
+              <ul className="mt-1 text-sm text-[var(--secondary)] list-disc pr-5">
+                {advice.sizeHints.map((h) => <li key={h.kind}>{h.kind === "top" ? "بالاتنه" : "شلوار"}: {h.size}{h.alternatives.length > 0 && ` (یا ${h.alternatives.join("، ")})`} (بر اساس {h.basis})</li>)}
+              </ul>
+              <p className="mt-1 text-xs text-[var(--secondary)]">این‌ها تخمین کلی‌اند، نه سایز قطعی. هر جا محصول جدول سایز دارد، همان تعیین‌کننده است و زیر محصول «تأییدشده با جدول سایز» نوشته می‌شود.</p>
+            </div>
+          )}
+
+          <div data-testid="color-advice">
+            <h3 className="font-semibold mb-2">رنگ‌ها</h3>
+            {advice.color.liked.length > 0 && (
+              <p className="mb-2 text-sm">رنگ‌های مورد علاقه‌ی تو: {advice.color.liked.map((c) => COLOR_LABEL[c]).join("، ")}</p>
+            )}
+            {advice.color.complementary.length > 0 && <h4 className="mb-1 text-sm font-medium text-[var(--secondary)]">ایده‌های مکمل</h4>}
             <ul className="grid gap-2 sm:grid-cols-2">
-              {advice.colorCombos.map((c) => (
+              {advice.color.complementary.map((c) => (
                 <li key={c.id} className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-sm"><span className="font-medium">{c.labelFa}</span><span className="block text-xs text-[var(--secondary)]">{c.noteFa}</span></li>
               ))}
             </ul>
+            <p className="mt-2 text-xs text-[var(--secondary)]">{advice.color.limitationFa}</p>
           </div>
+
+          {advice.outfits.length > 0 && (
+            <div data-testid="outfits">
+              <h3 className="font-semibold mb-2">ست‌های پیشنهادی از محصولات موجود</h3>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {advice.outfits.map((o) => (
+                  <li key={`${o.top.id}-${o.bottom.id}`} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm">
+                    <p>
+                      <Link href={productHref(o.top.id)} className="font-medium underline">{o.top.nameFa}</Link> + <Link href={productHref(o.bottom.id)} className="font-medium underline">{o.bottom.nameFa}</Link>
+                      {o.shoes && <> + <Link href={productHref(o.shoes.id)} className="font-medium underline">{o.shoes.nameFa}</Link></>}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--secondary)]">{o.reasons.join(" · ")}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div>
             <h3 className="font-semibold mb-2">محصولات موجود که شاید دوست داشته باشی</h3>
             {!ready && <p className="text-sm text-[var(--secondary)]">در حال بارگذاری محصولات…</p>}
             {ready && catalogError && <p role="alert" className="text-sm text-red-600">محصولات در دسترس نیست: {catalogError}</p>}
+            {ready && advice.excludedBySize > 0 && <p className="mb-2 text-xs text-[var(--secondary)]">{advice.excludedBySize} محصول به‌خاطر اینکه طبق جدول سایز خودشان سایز موجود و هماهنگی برایت ندارند نمایش داده نشدند.</p>}
             {ready && !catalogError && advice.picks.length === 0 && (
               <p className="text-sm text-[var(--secondary)]">فعلاً محصول موجودی که با این انتخاب‌ها بخواند پیدا نشد. می‌توانی انتخاب‌ها را عوض کنی یا <Link href="/products/" className="underline">همه‌ی محصولات</Link> را ببینی.</p>
             )}
             {advice.picks.length > 0 && (
               <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4">
-                {advice.picks.map(({ product: p, reasons, sizeNote }) => (
+                {advice.picks.map(({ product: p, explanation, size }) => (
                   <li key={p.id}>
                     <Link href={productHref(p.id)} className="block overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] card-interactive">
                       <div className="relative aspect-[3/4] bg-[var(--muted)]">
@@ -206,8 +238,13 @@ export function StyleAdvisor() {
                         <h4 className="line-clamp-2 text-sm font-semibold">{p.nameFa}</h4>
                         <p className="mt-1 text-sm font-medium">{p.variants && new Set(p.variants.map((v) => v.price)).size > 1 ? "از " : ""}{formatPrice(p.price)}</p>
                         {unavailableLabel(p) ? <p className="mt-1 text-xs text-red-600">{unavailableLabel(p)}</p> : <p className="mt-1 text-xs text-[var(--success)]">موجود</p>}
-                        {reasons.length > 0 && <p className="mt-1 text-[11px] text-[var(--secondary)]">{reasons.slice(0, 2).join(" · ")}</p>}
-                        {sizeNote === "no-match" && <p className="mt-1 text-[11px] text-[var(--secondary)]">سایز پیشنهادی فعلاً موجود نیست؛ سایزهای دیگر را ببین</p>}
+                        <p className="mt-1 text-[11px] text-[var(--secondary)]">{explanation}</p>
+                        <p className="mt-1 text-[11px] text-[var(--secondary)]" data-size-status={size.status}>
+                          {size.status === "verified" && <span className="font-medium text-[var(--success)]">تأییدشده با جدول سایز · </span>}
+                          {size.status === "estimated" && <span className="font-medium">تقریبی · </span>}
+                          {size.note}
+                          {size.variantColor && size.size && <> (مورد موجود: {size.size} / {size.variantColor})</>}
+                        </p>
                       </div>
                     </Link>
                   </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { PasswordField } from "@/components/PasswordField";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -53,6 +54,7 @@ export default function RegisterPage() {
   return (
     <div className="mx-auto max-w-md px-4 py-16" dir="rtl">
       <div className="text-center mb-10">
+        <BrandLogo className="mx-auto mb-4" height={64} />
         <h1 className="text-3xl font-bold">ثبت‌نام</h1>
         <p className="mt-2 text-sm text-[var(--secondary)]">
           حساب بساز تا کمد و علاقه‌مندی‌هایت ذخیره شوند.

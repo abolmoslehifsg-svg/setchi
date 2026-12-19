@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useCart } from "@/context/CartContext";
@@ -24,6 +25,7 @@ const MORE = [
   { href: "/collections/", label: "کالکشن من" },
   { href: "/favorites/", label: "علاقه‌مندی‌ها" },
   { href: "/try-on/", label: "پرو مجازی" },
+  { href: "/style-advisor/", label: "مشاور استایل" },
 ] as const;
 
 function pathActive(pathname: string | null, href: string) {
@@ -127,6 +129,7 @@ export function Header() {
     <header className="site-header sticky top-0 z-50">
       <div className="mx-auto flex h-14 sm:h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="group flex shrink-0 items-center gap-2">
+          <BrandLogo decorative height={30} priority className="sm:!h-9" />
           <span className="brand-mark text-xl font-bold tracking-tight sm:text-2xl">
             {brand}
           </span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { PasswordField } from "@/components/PasswordField";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -34,6 +35,7 @@ export default function LoginPage() {
   return (
     <div className="mx-auto max-w-md px-4 py-16" dir="rtl">
       <div className="mb-8 text-center">
+        <BrandLogo className="mx-auto mb-4" height={64} />
         <h1 className="text-3xl font-bold">ورود</h1>
         <p className="mt-2 text-sm text-[var(--secondary)]">
           به حساب کاربری‌ات وارد شو تا استایل و علاقه‌مندی‌ها ذخیره بمانند.

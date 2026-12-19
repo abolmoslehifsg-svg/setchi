@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePathname, useRouter } from "next/navigation";
 import {
   clearAdminSession,
@@ -151,13 +152,16 @@ export default function AdminLayout({
         <div className="sticky top-0 flex h-screen flex-col">
           <div className="flex h-14 items-center justify-between border-b border-[var(--border)] px-3">
             {open && (
-              <div>
+              <div className="flex items-center gap-2">
+                <BrandLogo decorative height={24} />
+                <div>
                 <span className="text-sm font-bold block">ادمین ستچی</span>
                 {session && (
                   <span className="text-[10px] text-[var(--secondary)]" dir="ltr">
                     {session.role === "owner" ? "مالک" : "ادمین"} · @{session.username}
                   </span>
                 )}
+                </div>
               </div>
             )}
             <button

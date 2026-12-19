@@ -2,6 +2,7 @@
 
 import { safeHref } from "@/lib/safe-url";
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -77,8 +78,9 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 lg:gap-12">
           <div className="col-span-2 md:col-span-1">
-            <Link href="/" className="brand-mark footer-brand text-2xl font-bold tracking-tight">
-              {c.brandName}
+            <Link href="/" className="footer-brand inline-flex items-center gap-2">
+              <BrandLogo variant="mark-light" decorative height={36} />
+              <span className="brand-mark text-2xl font-bold tracking-tight">{c.brandName}</span>
             </Link>
             <p className="mt-3 text-sm text-white/60 leading-relaxed">{c.footerBlurb}</p>
           </div>

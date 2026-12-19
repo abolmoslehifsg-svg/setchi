@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/BrandLogo";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PasswordField } from "@/components/PasswordField";
@@ -51,6 +52,7 @@ export default function AdminLoginPage() {
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col justify-center px-4 py-16" dir="rtl">
+      <BrandLogo className="mb-4" height={56} />
       <h1 className="mb-2 text-2xl font-bold">پنل مدیریت</h1>
       <p className="mb-8 text-sm text-[var(--secondary)]">دسترسی محدود</p>
 

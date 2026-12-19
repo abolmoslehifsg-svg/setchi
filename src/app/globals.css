@@ -145,13 +145,32 @@ a, button {
 .hero-title { color: var(--primary-foreground); }
 .hero-lead { color: color-mix(in srgb, var(--primary-foreground) 78%, transparent); }
 .hero-mark {
-  background: var(--accent);
-  color: var(--accent-foreground);
-  padding: 0 0.15em;
-  border-radius: 0.2em;
-  font-size: 0.78em;
+  background: linear-gradient(90deg, var(--brand-burnt), color-mix(in srgb, var(--brand-burnt) 55%, var(--brand-lime))) no-repeat 0 92% / 100% 0.14em;
+  color: var(--accent);
+  padding: 0 0.04em 0.06em;
   font-weight: 700;
 }
+.hero-mechanism { color: var(--primary-foreground); font-weight: 500; }
+.hero-link { color: var(--accent); text-decoration: underline; text-underline-offset: 0.3em; text-decoration-thickness: 1px; }
+.hero-link:hover { text-decoration-thickness: 2px; }
+.hero-link:focus-visible { outline-color: var(--accent); }
+/* selectable pills (occasion, season, ...): clear on/off state, 44px touch target, visible focus */
+.pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  min-height: 2.75rem; padding: 0.5rem 1.1rem; border-radius: var(--radius-control);
+  border: 1px solid var(--field-border); background: var(--card); color: var(--foreground);
+  font-size: 0.875rem; font-weight: 500; cursor: pointer;
+}
+.pill:hover { background: var(--interactive-soft); border-color: var(--primary); }
+.pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pill[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.pill[aria-pressed="true"]::before { content: "✓"; font-size: 0.8em; color: var(--accent); }
+.nav-icon { display: inline-flex; min-width: 2.75rem; min-height: 2.75rem; align-items: center; justify-content: center; border-radius: var(--radius-control); color: var(--foreground); }
+.nav-icon:hover { background: var(--muted); }
+.btn-primary { background: var(--primary); color: var(--primary-foreground); }
+.btn-primary:hover { background: color-mix(in srgb, var(--primary) 82%, #fff); }
+.btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hero .btn:focus-visible { outline-color: var(--accent); }
 .hero-enter {
   opacity: 0;
   animation: setchi-fade-up 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;

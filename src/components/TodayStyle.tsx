@@ -74,10 +74,10 @@ export function TodayStyle() {
         </div>
 
         {step === 1 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="موقعیت">
             {OCCASIONS.map((oc) => (
-              <button key={oc} type="button" onClick={() => { setOccasion(oc); setStep(2); }}
-                className="rounded-full px-4 py-2.5 text-sm font-medium border border-[var(--border)] hover:bg-[var(--muted)]">
+              <button key={oc} type="button" aria-pressed={occasion === oc} onClick={() => { setOccasion(oc); setStep(2); }}
+                className="pill">
                 {OCCASION_LABEL_FA[oc]}
               </button>
             ))}
@@ -86,16 +86,14 @@ export function TodayStyle() {
 
         {step === 2 && (
           <div>
-            <div className="flex flex-wrap gap-2 mb-6">
+            <p className="mb-3 text-sm text-[var(--secondary)]">موقعیت: <strong className="text-[var(--foreground)]">{occasion ? OCCASION_LABEL_FA[occasion] : ""}</strong> — فصل را انتخاب کن:</p>
+            <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="فصل">
               {SEASONS.map((s) => (
-                <button key={s} type="button" onClick={() => setSeason(s)}
-                  className={`rounded-full px-4 py-2.5 text-sm font-medium border ${
-                    season === s ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent" : "border-[var(--border)]"
-                  }`}>{SEASON_LABEL_FA[s]}</button>
+                <button key={s} type="button" aria-pressed={season === s} onClick={() => setSeason(s)} className="pill">{SEASON_LABEL_FA[s]}</button>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-sm mb-4 cursor-pointer">
-              <input type="checkbox" checked={useWardrobe} onChange={(e) => setUseWardrobe(e.target.checked)} />
+            <label className="flex min-h-11 items-center gap-2 text-sm mb-4 cursor-pointer">
+              <input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" checked={useWardrobe} onChange={(e) => setUseWardrobe(e.target.checked)} />
               اولویت با لباس‌های کمد من {wardrobeCount > 0 && `(${wardrobeCount})`}
             </label>
             {useWardrobe && wardrobeCount < 2 && (
@@ -117,9 +115,17 @@ export function TodayStyle() {
             </p>
             {useWardrobe ? (
               wardrobePicks.length === 0 ? (
-                <div className="rounded-2xl border border-dashed p-10 text-center">
-                  <p className="mb-4 text-[var(--secondary)]">از کمد ترکیبی ساخته نشد.</p>
-                  <Link href="/wardrobe/" className="btn btn-cta px-5 py-2.5 text-sm">تکمیل کمد</Link>
+                <div className="rounded-2xl border border-dashed border-[var(--field-border)] p-8 sm:p-10 text-center" role="status">
+                  <p className="font-semibold">هنوز ترکیبی از کمد تو ساخته نشد</p>
+                  <p className="mx-auto mt-2 max-w-md text-sm text-[var(--secondary)]">
+                    {wardrobeCount < 2
+                      ? `برای ساختن ترکیب حداقل دو قطعه لازم است؛ الان ${wardrobeCount} قطعه در کمدت هست.`
+                      : "با لباس‌های فعلی‌ات برای این موقعیت و فصل ترکیب هماهنگی پیدا نشد؛ یک قطعه‌ی دیگر اضافه کن یا موقعیت را عوض کن."}
+                  </p>
+                  <div className="mt-5 flex flex-wrap justify-center gap-3">
+                    <Link href="/wardrobe/" className="btn btn-cta px-5 py-2.5 text-sm">افزودن لباس به کمد</Link>
+                    <button type="button" onClick={() => setUseWardrobe(false)} className="btn btn-ghost px-5 py-2.5 text-sm">دیدن ترکیب‌ها از گالری</button>
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -136,6 +142,13 @@ export function TodayStyle() {
                 </div>
               )
             ) : (
+              catalogPicks.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--field-border)] p-8 sm:p-10 text-center" role="status">
+                  <p className="font-semibold">فعلاً ترکیبی در گالری نیست</p>
+                  <p className="mx-auto mt-2 max-w-md text-sm text-[var(--secondary)]">می‌توانی لباس‌هایت را در کمد ثبت کنی تا ترکیب‌ها از خودِ آن‌ها ساخته شود.</p>
+                  <Link href="/wardrobe/" className="btn btn-cta mt-5 px-5 py-2.5 text-sm">افزودن لباس به کمد</Link>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {catalogPicks.map((o, i) => (
                   <div key={o.id} className="relative">
@@ -144,6 +157,7 @@ export function TodayStyle() {
                   </div>
                 ))}
               </div>
+              )
             )}
             <div className="mt-8 flex flex-wrap gap-3">
               <button type="button" onClick={() => setStep(2)} className="btn btn-ghost px-5 py-2.5 text-sm">تغییر</button>

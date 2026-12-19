@@ -100,7 +100,11 @@ export function profileToDraft(p: StyleProfile): ProfileDraft {
 
 /** Reads the saved profile, re-validating every field (stored data is untrusted: it may be edited or from an older version). */
 export function loadSavedProfile(): StyleProfile | null {
-  const raw = readJson<unknown>(PROFILE_STORAGE_KEY, null);
+  return parseProfile(readJson<unknown>(PROFILE_STORAGE_KEY, null));
+}
+
+/** Turns untrusted data (localStorage, or a database row) into a valid profile, or null. Every field is re-validated. */
+export function parseProfile(raw: unknown): StyleProfile | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   const draft: ProfileDraft = {
@@ -120,7 +124,7 @@ export function loadSavedProfile(): StyleProfile | null {
 export const saveProfile = (p: StyleProfile): boolean => writeJson(PROFILE_STORAGE_KEY, p);
 export const clearSavedProfile = (): void => removeKey(PROFILE_STORAGE_KEY);
 
-// ---------- photo: future extension point ----------
+// ---------- photo ----------
 
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -133,8 +137,8 @@ export function validatePhotoFile(f: { type: string; size: number }): string | n
 }
 
 /**
- * Extension point for a FUTURE on-device photo analysis (not implemented: no computer vision, no upload, no storage).
- * A later version can return hints that `buildAdvice` merges into the profile. Today the photo is only previewed locally.
+ * Extension point for a FUTURE photo analysis (not implemented: no computer vision). The photo is only stored on the
+ * user's own account when they choose to (see profile-sync.ts) and shown back to them; it is never analysed.
  */
 export type PhotoAnalyzer = (photo: Blob) => Promise<Partial<StyleProfile> | null>;
 export const analyzePhoto: PhotoAnalyzer = async () => null;

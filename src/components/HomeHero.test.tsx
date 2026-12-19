@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/link", () => ({ default: (p: { href: string; children: unknown }) => createElement("a", { href: p.href }, p.children as never) }));
 vi.mock("@/lib/customer-auth", () => ({ useCustomerSession: () => ({ user: null }) }));
-vi.mock("@/assets/hero-outfit.svg", () => ({ default: { src: "/_next/static/media/hero-outfit.abc.svg", width: 800, height: 1000 } }));
+vi.mock("@/assets/hero-outfit.jpg", () => ({ default: { src: "/_next/static/media/hero-outfit.abc.svg", width: 800, height: 1000 } }));
 
 import { HomeHero } from "./HomeHero";
 import { SITE_CONTENT_KEY } from "@/lib/site-content";

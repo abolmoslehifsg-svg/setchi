@@ -6,6 +6,9 @@ import Image from "@/components/SafeImage";
 import { formatPrice, productHref, unavailableLabel } from "@/data/products";
 import { BUILTIN_CATEGORIES } from "@/lib/categories";
 import { useLiveCatalog } from "@/lib/use-live-catalog";
+import { authMode, useCustomerSession } from "@/lib/customer-auth";
+import { preparePhoto } from "@/lib/style-advisor/photo";
+import { deleteRemoteAll, deleteRemotePhoto, getRemotePhotoUrl, loadRemoteProfile, saveRemoteProfile, uploadRemotePhoto } from "@/lib/style-advisor/profile-sync";
 import { COLOR_LABEL, buildAdvice } from "@/lib/style-advisor/engine";
 import {
   COLOR_IDS, EMPTY_DRAFT, FIT_IDS, RANGES, STYLE_IDS, clearSavedProfile, hasAnyInput, loadSavedProfile, profileToDraft, saveProfile,
@@ -40,6 +43,12 @@ export function StyleAdvisor() {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState("");
   const urlRef = useRef<string | null>(null);
+  // signed-in (Supabase) customers can save to their account: same data on every device
+  const { user } = useCustomerSession();
+  const uid = user?.source === "supabase" ? user.id : undefined;
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [photoRemote, setPhotoRemote] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   // a previously saved profile (only if the user chose to save it) pre-fills the form; it never auto-submits
   useEffect(() => {
@@ -47,6 +56,23 @@ export function StyleAdvisor() {
     if (saved) { setDraft(profileToDraft(saved)); setRemember(true); setHasSaved(true); }
   }, []);
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+
+  // the account copy (if any) replaces the form and shows the saved photo; it never auto-submits
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    void (async () => {
+      const r = await loadRemoteProfile(uid);
+      if (!alive) return;
+      if (!r.ok) { setNotice(r.error); return; }
+      if (r.value.profile) { setDraft(profileToDraft(r.value.profile)); setRemember(true); setHasSaved(true); }
+      if (r.value.hasPhoto) {
+        const u = await getRemotePhotoUrl(uid);
+        if (alive && u.ok) { setPhotoUrl(u.value); setPhotoRemote(true); }
+      }
+    })();
+    return () => { alive = false; };
+  }, [uid]);
 
   const set = <K extends keyof ProfileDraft>(k: K, v: ProfileDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -58,23 +84,63 @@ export function StyleAdvisor() {
     setErrors({});
     if (!hasAnyInput(r.profile)) { setProfile(null); setNotice("همه‌ی فیلدها اختیاری‌اند، اما برای پیشنهاد حداقل یکی را انتخاب کن (مثلاً یک استایل یا رنگ)."); return; }
     setProfile(r.profile);
+    if (uid) { if (remember) void saveToAccount(uid, r.profile); return; }
     if (remember) {
       if (saveProfile(r.profile)) setHasSaved(true);
       else setNotice("ذخیره روی این دستگاه ممکن نشد (حافظه‌ی مرورگر بسته یا پر است)؛ پیشنهادها نمایش داده شدند.");
     } else if (hasSaved) { clearSavedProfile(); setHasSaved(false); }
   };
 
-  const forget = () => { clearSavedProfile(); setHasSaved(false); setRemember(false); setDraft(EMPTY_DRAFT); setProfile(null); setNotice("اطلاعات ذخیره‌شده از این دستگاه پاک شد."); };
+  /** Profile first, then the photo (if a new one was chosen). Each failure is reported; suggestions are shown either way. */
+  const saveToAccount = async (userId: string, p: StyleProfile) => {
+    setBusy(true);
+    try {
+      const saved = await saveRemoteProfile(userId, p);
+      if (!saved.ok) { setNotice(`${saved.error} پیشنهادها نمایش داده شدند.`); return; }
+      setHasSaved(true);
+      clearSavedProfile(); // the account copy replaces any copy kept on this device
+      if (pendingPhoto) {
+        const up = await uploadRemotePhoto(userId, await preparePhoto(pendingPhoto));
+        if (!up.ok) { setNotice(`اطلاعات ذخیره شد، اما ${up.error}`); return; }
+        setPendingPhoto(null); setPhotoRemote(true);
+      }
+      setNotice("در حساب تو ذخیره شد؛ روی دستگاه‌های دیگر هم با ورود به حساب در دسترس است.");
+    } finally { setBusy(false); }
+  };
+
+  const forget = async () => {
+    if (uid) {
+      setBusy(true);
+      const r = await deleteRemoteAll(uid);
+      setBusy(false);
+      if (!r.ok) { setNotice(r.error); return; }
+    }
+    clearSavedProfile(); onPhoto(null); setPhotoRemote(false);
+    setHasSaved(false); setRemember(false); setDraft(EMPTY_DRAFT); setProfile(null);
+    setNotice(uid ? "اطلاعات و عکس از حساب تو حذف شد." : "اطلاعات ذخیره‌شده از این دستگاه پاک شد.");
+  };
 
   const onPhoto = (f: File | null) => {
     setPhotoError("");
     if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = null; }
-    setPhotoUrl(null);
+    setPhotoUrl(null); setPendingPhoto(null); setPhotoRemote(false);
     if (!f) return;
     const bad = validatePhotoFile(f);
     if (bad) { setPhotoError(bad); return; }
-    urlRef.current = URL.createObjectURL(f); // preview only: never uploaded, stored or analysed
+    urlRef.current = URL.createObjectURL(f); // preview; uploaded only on "save to my account"
     setPhotoUrl(urlRef.current);
+    setPendingPhoto(f);
+  };
+
+  /** Removes the photo shown: a saved one is deleted from the account, a not-yet-saved one just disappears. */
+  const removePhoto = async () => {
+    if (uid && photoRemote) {
+      setBusy(true);
+      const r = await deleteRemotePhoto(uid);
+      setBusy(false);
+      if (!r.ok) { setPhotoError(r.error); return; }
+    }
+    onPhoto(null);
   };
 
   const advice = useMemo(() => (profile ? buildAdvice(profile, ready ? products : []) : null), [profile, products, ready]);
@@ -85,7 +151,7 @@ export function StyleAdvisor() {
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">مشاور استایل ستچی</h1>
         <p className="mt-2 text-[var(--secondary)]">پیشنهادهای شخصی برای برش، رنگ و ترکیب لباس — فقط اگر خودت بخواهی.</p>
         <p className="mt-2 text-xs text-[var(--secondary)] leading-relaxed">
-          همه‌ی بخش‌ها اختیاری‌اند و پیشنهادها فقط «ایده» هستند، نه قضاوت یا قانون. هیچ اطلاعاتی به سرور فرستاده نمی‌شود؛ مگر خودت «ذخیره روی همین دستگاه» را بزنی، چیزی ذخیره هم نمی‌شود.
+          همه‌ی بخش‌ها اختیاری‌اند و پیشنهادها فقط «ایده» هستند، نه قضاوت یا قانون. تا خودت گزینه‌ی ذخیره را نزنی، چیزی ذخیره یا ارسال نمی‌شود؛ اگر وارد حساب شده باشی می‌توانی اطلاعات و عکس را خصوصی در حسابت نگه داری تا روی دستگاه‌های دیگر هم باشد.
           جست‌وجو و خرید معمولی سایت بدون این بخش کار می‌کند.
         </p>
       </header>
@@ -131,26 +197,31 @@ export function StyleAdvisor() {
 
         <section>
           <h2 className="font-semibold mb-1">عکس (اختیاری)</h2>
-          <p className="text-xs text-[var(--secondary)] mb-2">لازم نیست. عکس فقط همین‌جا روی دستگاه تو نمایش داده می‌شود؛ آپلود، ذخیره یا تحلیل نمی‌شود (تحلیل عکس در نسخه‌ی بعدی بررسی می‌شود).</p>
+          <p className="text-xs text-[var(--secondary)] mb-2" data-testid="photo-note">
+            {uid
+              ? "لازم نیست. اگر «ذخیره در حساب من» را بزنی، عکس خصوصی در حساب خودت نگه داشته می‌شود و فقط خودت می‌بینی‌اش؛ تحلیل نمی‌شود و برای پیشنهادها استفاده نمی‌شود."
+              : "لازم نیست. عکس فقط همین‌جا روی دستگاه تو نمایش داده می‌شود و آپلود یا تحلیل نمی‌شود. برای نگه‌داشتن عکس روی حساب، وارد شو."}
+          </p>
           <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="عکس اختیاری" onChange={(e) => onPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
           {photoError && <p role="alert" className="mt-1 text-xs text-red-600">{photoError}</p>}
           {photoUrl && (
             <div className="mt-2 flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photoUrl} alt="پیش‌نمایش عکس" className="h-20 w-16 rounded-lg object-cover border border-[var(--border)]" />
-              <button type="button" onClick={() => onPhoto(null)} className="text-xs underline text-[var(--secondary)]">حذف عکس</button>
+              <button type="button" onClick={() => void removePhoto()} disabled={busy} className="text-xs underline text-[var(--secondary)]">{uid && photoRemote ? "حذف عکس از حساب" : "حذف عکس"}</button>
             </div>
           )}
         </section>
 
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          اطلاعات بالا (بدون عکس) فقط روی همین دستگاه ذخیره شود
+          {uid ? "ذخیره در حساب من (اطلاعات بالا و عکس، روی همه‌ی دستگاه‌ها)" : "اطلاعات بالا (بدون عکس) فقط روی همین دستگاه ذخیره شود"}
         </label>
+        {!uid && authMode() === "supabase" && <p className="text-xs text-[var(--secondary)]"><Link href="/auth/login/" className="underline">وارد حساب شو</Link> تا اطلاعات و عکس روی همه‌ی دستگاه‌هایت در دسترس باشد.</p>}
         {notice && <p role="status" className="text-sm text-[var(--secondary)]">{notice}</p>}
         <div className="flex flex-col sm:flex-row gap-2">
-          <button type="submit" className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-medium text-[var(--background)] hover:bg-[var(--accent)]">نمایش پیشنهادها</button>
-          {hasSaved && <button type="button" onClick={forget} className="rounded-full border border-[var(--border)] px-6 py-3 text-sm">حذف اطلاعات ذخیره‌شده</button>}
+          <button type="submit" disabled={busy} className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-medium text-[var(--background)] hover:bg-[var(--accent)]">نمایش پیشنهادها</button>
+          {(hasSaved || photoRemote) && <button type="button" onClick={() => void forget()} disabled={busy} className="rounded-full border border-[var(--border)] px-6 py-3 text-sm">{uid ? "حذف اطلاعات و عکس از حساب" : "حذف اطلاعات ذخیره‌شده"}</button>}
         </div>
       </form>
 

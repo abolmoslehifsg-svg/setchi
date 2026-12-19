@@ -4,7 +4,7 @@ import { safeHref } from "@/lib/safe-url";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import heroFallback from "@/assets/hero-outfit.svg";
+import heroFallback from "@/assets/hero-outfit.jpg";
 import { resolveHeroImage } from "@/lib/hero-image";
 import {
   DEFAULT_SITE_CONTENT,
@@ -13,6 +13,7 @@ import {
   type SiteContent,
 } from "@/lib/site-content";
 import { useCustomerSession } from "@/lib/customer-auth";
+import { WardrobeToOutfit } from "@/components/home/HeroShowcase";
 
 export function HomeHero() {
   const [c, setC] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
@@ -40,23 +41,10 @@ export function HomeHero() {
         </div>
       )}
       <section className="hero relative overflow-hidden">
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 lg:gap-14 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-24">
-          <div className="order-1 lg:order-2 hero-arch relative mx-auto aspect-[4/5] w-full max-w-[16rem] sm:max-w-xs soft-float hero-enter hero-enter-d2">
-            <Image
-              src={heroSrc}
-              alt={c.brandNameFa || "استایل مردانه"}
-              fill
-              unoptimized
-              className="object-cover"
-              priority
-              sizes="(max-width: 1024px) 320px, 420px"
-              onError={() => configured && setFailedSrc(configured)}
-            />
-          </div>
-
-          <div className="order-2 lg:order-1 max-w-xl">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 lg:gap-12 px-4 py-14 sm:px-6 sm:py-18 lg:grid-cols-[1fr_1.05fr] lg:px-8 lg:py-20">
+          <div className="order-1 max-w-xl">
             <p className="eyebrow mb-5 text-sm hero-enter hero-enter-d1">{c.heroEyebrow}</p>
-            <h1 className="hero-title text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.2] tracking-tight hero-enter hero-enter-d2">
+            <h1 className="hero-title text-4xl sm:text-5xl lg:text-6xl font-bold leading-[1.25] tracking-tight hero-enter hero-enter-d2">
               {c.heroTitleLine1}
               <br className="hidden sm:block" />
               <mark className="hero-mark">{c.heroTitleHighlight}</mark> {c.heroTitleLine2}
@@ -64,20 +52,48 @@ export function HomeHero() {
             <p className="hero-lead mt-6 text-lg leading-relaxed hero-enter hero-enter-d3">
               {c.heroLead}
             </p>
-            <div className="mt-10 flex flex-wrap gap-3 hero-enter hero-enter-d4">
+            <p className="hero-mechanism mt-4 text-base leading-relaxed hero-enter hero-enter-d3">
+              لباس‌های خودت را در کمد دیجیتال ثبت کن؛ ستچی از همان‌ها برایت ترکیب پیشنهاد می‌دهد.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4 hero-enter hero-enter-d4">
               <Link
                 href={safeHref(c.ctaPrimaryHref || "/wardrobe/")}
-                className="btn btn-cta px-8 py-3.5 text-base"
+                className="btn btn-cta px-8 py-3.5 text-base shadow-lg"
               >
                 {c.ctaPrimaryLabel || "شروع با کمد من"}
               </Link>
-              <a href="#today-style" className="btn btn-outline px-8 py-3.5 text-base">
-                استایل امروز
+              <a href="#today-style" className="hero-link text-sm font-medium">
+                فقط استایل‌ها را ببینم ←
               </a>
             </div>
-            <p className="mt-4 text-xs text-[var(--primary-foreground)]/60 hero-enter hero-enter-d5">
+            <p className="mt-4 text-xs text-[var(--primary-foreground)]/70 hero-enter hero-enter-d5">
               کمد ← ترکیب ← تکمیل با خرید
+              {!user && (
+                <>
+                  {" · "}قبلاً ثبت‌نام کرده‌ای؟ <Link href="/auth/login/" className="hero-link font-medium">ورود</Link>
+                </>
+              )}
             </p>
+          </div>
+
+          <div className="order-2 relative mx-auto w-full max-w-md lg:max-w-none hero-enter hero-enter-d2">
+            <div className="relative mx-auto max-w-lg">
+              <div className="hero-arch relative mr-auto aspect-[4/5] w-[52%] soft-float">
+                <Image
+                  src={heroSrc}
+                  alt={c.brandNameFa || "استایل مردانه"}
+                  fill
+                  unoptimized
+                  className="object-cover"
+                  priority
+                  sizes="(max-width: 1024px) 220px, 280px"
+                  onError={() => configured && setFailedSrc(configured)}
+                />
+              </div>
+              <div className="relative -mt-24 sm:-mt-28">
+                <WardrobeToOutfit />
+              </div>
+            </div>
           </div>
         </div>
       </section>

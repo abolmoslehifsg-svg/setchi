@@ -165,21 +165,24 @@ export function Header() {
               </button>
             </div>
           ) : (
-            <Link
-              href="/auth/login/"
-              className="nav-link hidden px-2 py-1.5 text-sm font-medium md:inline"
-            >
-              ورود
-            </Link>
+            <div className="ml-1 hidden items-center gap-1 md:flex">
+              <Link href="/auth/login/" className="nav-link rounded-full px-3 py-2 text-sm font-medium">
+                ورود
+              </Link>
+              <Link href="/auth/register/" className="btn btn-primary px-4 py-2 text-sm">
+                ثبت‌نام
+              </Link>
+            </div>
           )}
 
-          <Link href="/search/" className="nav-icon p-2" aria-label="جست‌وجو" title="جست‌وجو">
+          <Link href="/search/" className="nav-icon gap-1.5 px-2 xl:px-3" aria-label="جست‌وجو" title="جست‌وجو">
             <SearchIcon />
+            <span className="hidden text-sm xl:inline">جست‌وجو</span>
           </Link>
 
           <Link
             href="/favorites/"
-            className="nav-icon relative p-2"
+            className="nav-icon relative"
             aria-label="علاقه‌مندی‌ها"
             title="علاقه‌مندی‌ها"
           >
@@ -187,21 +190,14 @@ export function Header() {
             <Badge n={favCount} />
           </Link>
 
-          <Link href="/cart/" className="nav-icon relative p-2" aria-label="سبد" title="سبد">
+          <Link href="/cart/" className="nav-icon relative" aria-label="سبد" title="سبد">
             <CartIcon />
             <Badge n={totalItems} />
           </Link>
 
-          <Link
-            href="/#today-style"
-            className="btn btn-cta mr-1 hidden px-4 py-2 text-sm sm:inline-flex"
-          >
-            استایل امروز
-          </Link>
-
           <button
             type="button"
-            className="nav-icon p-2 lg:hidden"
+            className="nav-icon lg:hidden"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
             aria-expanded={menuOpen}
@@ -263,6 +259,10 @@ export function Header() {
               </div>
             )}
 
+            <Link href="/search/" onClick={close} className="mobile-nav-link mb-1 flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-3 text-sm text-[var(--secondary)]">
+              <SearchIcon /> جست‌وجوی محصولات و استایل‌ها
+            </Link>
+
             {PRIMARY.map((item) => (
               <Link
                 key={item.href}
@@ -293,11 +293,11 @@ export function Header() {
             ))}
 
             <Link
-              href="/#today-style"
+              href="/wardrobe/"
               onClick={close}
               className="btn btn-cta mt-3 px-5 py-3 text-center"
             >
-              استایل امروز من
+              شروع با کمد من
             </Link>
           </nav>
         </div>

@@ -66,31 +66,8 @@ export function HomeSections() {
         </div>
       </section>
 
-      <section className="section-alt py-16 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <Reveal>
-            <div className="text-center max-w-2xl mx-auto mb-14">
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{c.stepsTitle}</h2>
-              <p className="mt-3 text-[var(--secondary)]">{c.stepsSubtitle}</p>
-            </div>
-          </Reveal>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {c.steps.map((s, i) => (
-              <Reveal key={s.num} delay={i * 90}>
-                <div className="step-card rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 h-full">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-sm font-bold">
-                    {s.num}
-                  </span>
-                  <h3 className="mt-4 text-lg font-semibold">{s.title}</h3>
-                  <p className="mt-2 text-sm text-[var(--secondary)] leading-relaxed">{s.desc}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
+      <section className="section-alt">
+       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
         <Reveal>
           <div className="mb-10">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{c.categoriesTitle}</h2>
@@ -120,9 +97,10 @@ export function HomeSections() {
             </Reveal>
           ))}
         </div>
+       </div>
       </section>
 
-      <section className="section-alt py-16 lg:py-24">
+      <section className="py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
             <div className="mb-10">

@@ -74,8 +74,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   heroTitleHighlight: "استایل‌هایی",
   heroTitleLine2: "که هنوز نساختی.",
   heroLead:
-    "هسته ستچی کمد هوشمند است: لباس‌هایت را ثبت کن و ترکیب واقعی از همان‌ها بساز. دستیار استایل و گالری مکمل همین مسیرند.",
-  /** Empty = the bundled illustration (src/assets/hero-outfit.svg). Admin may override with a URL or an upload. */
+    "ستچی یک کمد هوشمند مردانه است؛ دستیار استایل و گالری استایل‌ها هم برای الهام گرفتن کنارش هستند.",
+  /** Empty = the bundled illustration (src/assets/hero-outfit.jpg). Admin may override with a URL or an upload. */
   heroImage: "",
   ctaPrimaryLabel: "شروع با کمد من",
   ctaPrimaryHref: "/wardrobe/",
@@ -90,18 +90,18 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   steps: [
     {
       num: "۰۱",
-      title: "لباس‌هات را ثبت کن",
-      desc: "عکس و مشخصات لباس‌های موجود در کمدت را اضافه کن — رنگ، سبک و فصل.",
+      title: "لباس‌هایت را به کمد دیجیتال اضافه کن",
+      desc: "هر لباسی که داری را با رنگ، دسته و فصل ثبت کن؛ کمدت همیشه همراهته.",
     },
     {
       num: "۰۲",
-      title: "ترکیب بساز",
-      desc: "از همان لباس‌ها، ستچی ترکیب‌های هماهنگ برای موقعیت و فصل انتخابی‌ات می‌سازد.",
+      title: "از لباس‌های موجودت ترکیب بساز",
+      desc: "ستچی از همان لباس‌ها برای موقعیت و فصل انتخابی‌ات ترکیب‌های هماهنگ می‌سازد.",
     },
     {
       num: "۰۳",
-      title: "کمبودها را ببین",
-      desc: "اگر قطعه‌ای کم داری مشخص می‌شود؛ در صورت نیاز از گالری یا دستیار الهام بگیر.",
+      title: "کمبودها را ببین و محصول مناسب پیدا کن",
+      desc: "اگر قطعه‌ای کم داری مشخص می‌شود؛ بعد می‌توانی از محصولات مرتبط یا گالری الهام بگیری.",
     },
   ],
 

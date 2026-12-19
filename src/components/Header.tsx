@@ -24,7 +24,6 @@ const MORE = [
   { href: "/collections/", label: "کالکشن من" },
   { href: "/favorites/", label: "علاقه‌مندی‌ها" },
   { href: "/try-on/", label: "پرو مجازی" },
-  { href: "/style-advisor/", label: "مشاور استایل" },
 ] as const;
 
 function pathActive(pathname: string | null, href: string) {

@@ -13,7 +13,7 @@
 import type { LiveProduct } from "@/data/products";
 import { sizeKindOf, sizeMatches, type SizeKind } from "@/lib/sizes";
 import type { FitPreference } from "@/types";
-import type { Measurements } from "./profile";
+import type { Measurements } from "./lib/style-advisor/profile";
 
 /** Garment measurements of one size, cm. chest/waist/hips are the FULL circumference of the garment (not half-width). */
 export type SizeChartRow = { chestCm?: number; waistCm?: number; hipsCm?: number; shouldersCm?: number; inseamCm?: number; lengthCm?: number };

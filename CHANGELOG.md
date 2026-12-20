@@ -1,3 +1,9 @@
+# CHANGELOG — V7.1 (seller security hardening)
+- Migration `20261228_seller_security_hardening.sql` (+ down script): direct-write bypass of seller product validation closed, `external_ref` INSERT protection, image row validation, paid-only seller order visibility (RPCs + RLS), admin approval completeness, explicit EXECUTE grants on RLS helpers.
+- `supabase/reconcile/production_drift_audit.sql` replaced by `PRODUCTION_DRIFT_AUDIT.sql` (17 check categories, 6 statuses, generated expectations via `scripts/gen-drift-expectations.mjs`).
+- Tests: +88 (regression 48, drift audit 40) and RPC parameter contract + rollback test in `production-sequence.test.ts`. No `src/` application code changed.
+- Docs: `SECURITY_AUDIT.md`, `TEST_REPORT.md`, `CLEANUP_REPORT.md`, `PRODUCTION_SYNC.md` updated. Nothing deleted.
+
 # CHANGELOG — Phase 12 (Supabase-backed admin product management)
 
 - **Removed** `src/lib/admin-catalog.ts` and every localStorage product path: admin products, price/stock edits, category discounts and CSV import now go to PostgreSQL. Without Supabase the admin pages show a clear notice and write nothing. Demo storefront (`getAllProducts`) no longer reads the old `setchi_catalog_v1` key; it was removed from backup `DATA_KEYS` (old backups' key is reported as ignored). The local price-history/"sell 1"/reset features were removed (they could not be fed by a database).
@@ -127,3 +133,6 @@ PBKDF2 (see BUG_REVIEW), dependency versions, `next` (audit fix needs next@16).
 - Migration `20261227_seller_system.sql`: seller RPCs, review workflow with rejection note, guard triggers, seller storage policies.
 - Seller Center pages (dashboard, products, product form, orders, settings, register, login) and `/admin/review/`.
 - See `SELLER_SYSTEM.md`.
+
+## Production sync prep (2026-12-20)
+- `supabase/reconcile/production_drift_audit.sql` (read-only drift audit), `supabase/tests/production-sequence.test.ts`, `PRODUCTION_SYNC.md`; logout confirmation dialog.

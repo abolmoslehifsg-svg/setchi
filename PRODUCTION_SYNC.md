@@ -1,0 +1,43 @@
+# SETCHI — Production synchronisation runbook (GitHub ⇄ Supabase ⇄ Cloudflare Pages)
+
+Status of this document: prepared offline. The authoring environment could NOT reach Supabase or Cloudflare (network allowlist), so **nothing here was applied to or verified against production**. Every production step below needs a human with dashboard access.
+
+## 1. What GitHub `main` contains that production (history stops at `20261224`) probably lacks
+| Migration | What it does | Data risk |
+|---|---|---|
+| `20261225_reconcile_admin_and_storefront_security.sql` | replaces `admin_save_product`; `storefront_stock` → `security_invoker=true`; recreates policy `inventory_public_storefront_read`; column grants `sellers(id,status)`, `inventory(variant_id,quantity,reserved)` to anon/authenticated | none (no rows touched). Risk: if the storefront can no longer read stock, restore with the previous view definition (kept in `20261221`). |
+| `20261226_style_advisor_profiles.sql` | new table `style_profiles` (owner-only RLS) + private bucket `style-photos` | additive |
+| `20261228_seller_security_hardening.sql` (V7.1) | stricter `products_guard_seller_changes` / `images_guard_seller_changes`; helper `_order_is_paid_state`; seller order policies and RPCs limited to paid-ever states; `admin_review_product` completeness check; explicit grants on RLS helpers | additive, no rows touched. Sellers will no longer see unpaid/cancelled orders. Rollback: `supabase/migrations_down/20261228_seller_security_hardening.down.sql` (re-opens the vulnerabilities; data unchanged). |
+| `20261227_seller_system.sql` | `products.review_note`; seller RPCs; guard triggers; `products_seller_update` policy restricted to non-active statuses; seller Storage policies on `product-images` under `sellers/<own seller id>/` | additive; replaces one policy. Down script: `supabase/migrations_down/20261227_seller_system.down.sql` |
+
+`20261223_admin_products.applied-live.sql` is only a marker (the live migration was applied via MCP); the replayable file is `20261223_admin_products.sql`. Do not run the marker.
+
+## 2. Before touching production (explicit approval required)
+1. Confirm a restore path exists (Dashboard → Database → Backups / PITR; availability depends on your plan). If none, export first (`pg_dump` of schema + data from a machine you control).
+2. Run **`supabase/reconcile/PRODUCTION_DRIFT_AUDIT.sql`** (read-only, one SELECT) in the SQL editor and keep the full result. Rows are sorted FAIL → MISSING → UNEXPECTED → WARNING → MANUAL_CHECK → PASS; the first row (`00 summary`) gives counts. MISSING/FAIL/UNEXPECTED are the drift; MANUAL_CHECK needs a human. Do NOT insert rows into migration-history tables to hide drift.
+3. Prefer a Supabase **branch / staging project** to rehearse steps 3–4 first.
+
+## 3. Apply (only after approval), in order, one file at a time in the SQL editor
+`20261225` → `20261226` → `20261227` → `20261228`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
+
+## 4. Verify after applying
+- Re-run the audit: no FAIL/MISSING/UNEXPECTED; review every WARNING and MANUAL_CHECK; `view storefront_stock` = PASS.
+- As anon: storefront loads, product pages show availability. As a customer: `/seller/` shows the "no seller account" state.
+- Rehearse (on staging, not production) with two real test accounts: Seller A cannot read/edit Seller B's product, cannot upload to `sellers/<B>/…`; admin approves/rejects in `/admin/review/`.
+- Local equivalent already automated: `supabase/tests/production-sequence.test.ts`, `seller-system.test.ts`.
+
+## 5. Cloudflare Pages
+- Production branch: `main`. Build command: `npm run build`. Output directory: `out`. Node 22.
+- Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon/public key only; never `service_role`). **Leave `NEXT_PUBLIC_BASE_PATH` empty** — `/setchi` is only for the GitHub Pages workflow (`.github/workflows/deploy.yml`). A root-domain build was verified locally (`verify-export` OK, no `/setchi/` in `index.html`).
+- After a deploy, compare the live site with the latest commit by hand (this was not checked).
+
+## 6. Repository housekeeping noticed (not changed)
+Stray files exist on GitHub `main` only: `src/components/Header.tsx.orig`, `src/modified-files.patch`, `integrate-style-advisor.sh`, `integration-assets/`, `src/INTEGRATION-REFINEMENT.md`, `src/colors.ts`, `src/outfits.ts`, `src/sizing*.ts`, `src/advice.test.ts`, `src/StyleAdvisorRefined.test.tsx`. Review and remove deliberately.
+
+## 7. V7.1 procedure details
+**Backup:** PITR or a fresh `pg_dump` is mandatory before step 3; record the timestamp. Migrations 25–28 only add/replace objects, but a restore path must exist.
+**Staging:** create a Supabase branch (or separate project) from production schema; run the audit, apply 25→28, run the audit again, then rehearse manually with two seller accounts + a customer + an admin: (a) direct `POST /rest/v1/products` with `status=pending_review` must fail; (b) `external_ref` on insert must fail; (c) seller A uploading to `sellers/<B>/` must fail; (d) an unpaid/cancelled test order must not appear in seller order lists; (e) admin approve/reject (reject needs a reason).
+**Production:** only after staging passes and with your explicit approval, apply 28 (and any missing earlier ones) one file at a time in the SQL editor, re-run the audit, repeat the manual checks (a)–(e) with test accounts, then deploy.
+**Rollback limits:** `20261228` down script restores the v7 functions/policies only; it does not undo data written meanwhile and re-opens the fixed holes. Earlier migrations have no data rollback; the backup is the only real rollback for data.
+**Audit maintenance:** if a migration changes a function/policy/grant, run `node scripts/gen-drift-expectations.mjs` to regenerate the expected blocks in `PRODUCTION_DRIFT_AUDIT.sql` (`--check` runs in tests). Expression hashes assume PG 17; other majors degrade to MANUAL_CHECK.
+**Not verified:** nothing in this document was executed against production Supabase or Cloudflare.

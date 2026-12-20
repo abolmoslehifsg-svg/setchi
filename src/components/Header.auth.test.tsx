@@ -48,6 +48,9 @@ describe("Header login state comes from the real Supabase session", () => {
     const logout = [...el.querySelectorAll("button")].find((b) => b.textContent === "خروج")!;
     expect(logout).toBeTruthy();
     await act(async () => { logout.click(); await new Promise((r) => setTimeout(r, 5)); });
+    expect(h.s.session).not.toBeNull(); // one tap only opens the confirmation
+    const yes = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "بله، خارج شو")!;
+    await act(async () => { yes.click(); await new Promise((r) => setTimeout(r, 5)); });
     expect(h.s.session).toBeNull(); // the real session was cleared
     expect(el.textContent).not.toContain("علی");
     expect(el.textContent).toContain("ورود");

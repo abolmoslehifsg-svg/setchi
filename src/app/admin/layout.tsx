@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmLogout } from "@/components/ConfirmLogout";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -220,16 +221,15 @@ export default function AdminLayout({
             >
               {open ? "← بازگشت به سایت" : "⌂"}
             </Link>
-            <button
-              type="button"
-              onClick={() => {
+            <ConfirmLogout
+              onConfirm={() => {
                 clearAdminSession();
                 router.replace("/admin/login/");
               }}
-              className="w-full rounded-xl px-3 py-2 text-xs text-[var(--danger)] hover:bg-[var(--muted)] text-right"
+              className="w-full rounded-xl bg-[#b42318] px-3 py-2 text-xs font-semibold text-white hover:bg-[#912018] text-right"
             >
               {open ? "خروج" : "⎋"}
-            </button>
+            </ConfirmLogout>
           </div>
         </div>
       </aside>

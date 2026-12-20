@@ -11,6 +11,7 @@ import {
   loadSiteContent,
   SITE_CONTENT_UPDATED_EVENT,
 } from "@/lib/site-content";
+import { ConfirmLogout } from "@/components/ConfirmLogout";
 import { logoutCustomer, useCustomerSession } from "@/lib/customer-auth";
 
 const PRIMARY = [
@@ -154,15 +155,12 @@ export function Header() {
           {user ? (
             <div className="ml-1 hidden max-w-[9rem] items-center gap-1.5 md:flex">
               <span className="truncate text-xs font-semibold">{name}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  void logoutCustomer().then(refreshSession);
-                }}
-                className="rounded-lg px-1.5 py-1 text-[11px] text-[var(--secondary)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+              <ConfirmLogout
+                onConfirm={() => logoutCustomer().then(refreshSession)}
+                className="rounded-lg bg-[#b42318] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#912018]"
               >
                 خروج
-              </button>
+              </ConfirmLogout>
             </div>
           ) : (
             <div className="ml-1 hidden items-center gap-1 md:flex">
@@ -229,16 +227,13 @@ export function Header() {
             {user ? (
               <div className="mb-2 rounded-xl bg-[var(--muted)] px-4 py-3 text-sm">
                 خوش اومدی، <span className="font-semibold">{name}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void logoutCustomer().then(refreshSession);
-                    close();
-                  }}
-                  className="mt-2 block text-xs text-[var(--secondary)]"
+                <ConfirmLogout
+                  onOpen={close}
+                  onConfirm={() => logoutCustomer().then(refreshSession)}
+                  className="mt-2 block rounded-lg bg-[#b42318] px-3 py-2 text-xs font-semibold text-white"
                 >
                   خروج از حساب
-                </button>
+                </ConfirmLogout>
               </div>
             ) : (
               <div className="mb-3 flex gap-2 px-2">

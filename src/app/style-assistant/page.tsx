@@ -151,10 +151,10 @@ export default function StyleAssistantPage() {
         <div className="mb-10">
           <div className="flex justify-between mb-2">
             {STEPS.slice(0, 3).map((s, i) => (
-              <span key={s} className={`text-xs font-medium ${i <= step ? "text-[var(--accent)]" : "text-[var(--secondary)]"}`}>{s}</span>
+              <span key={s} aria-current={i === step ? "step" : undefined} className={`text-xs font-medium ${i <= step ? "text-[var(--accent)]" : "text-[var(--secondary)]"}`}>{s}</span>
             ))}
           </div>
-          <div className="h-1.5 rounded-full bg-[var(--muted)] overflow-hidden">
+          <div className="h-1.5 rounded-full bg-[var(--muted)] overflow-hidden" role="progressbar" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step + 1} aria-label="مرحله">
             <div className="h-full bg-[var(--accent)] transition-all" style={{ width: `${((step + 1) / 3) * 100}%` }} />
           </div>
         </div>
@@ -166,7 +166,7 @@ export default function StyleAssistantPage() {
             <h2 className="text-lg font-semibold mb-4">محدوده سنی</h2>
             <div className="flex flex-wrap gap-3">
               {["18-22", "23-27", "28-32", "33-35"].map((age) => (
-                <button key={age} type="button" onClick={() => setPrefs({ ...prefs, ageRange: age })}
+                <button key={age} type="button" aria-pressed={prefs.ageRange === age} onClick={() => setPrefs({ ...prefs, ageRange: age })}
                   className={`rounded-full px-5 py-2.5 text-sm font-medium ${prefs.ageRange === age ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--muted)]"}`}>{age}</button>
               ))}
             </div>
@@ -177,7 +177,7 @@ export default function StyleAssistantPage() {
               {styleOptions.map((opt) => {
                 const selected = prefs.styles?.includes(opt.value);
                 return (
-                  <button key={opt.value} type="button" onClick={() => setPrefs({ ...prefs, styles: toggleArray(prefs.styles, opt.value) })}
+                  <button key={opt.value} type="button" aria-pressed={!!selected} onClick={() => setPrefs({ ...prefs, styles: toggleArray(prefs.styles, opt.value) })}
                     className={`text-right rounded-xl border p-4 ${selected ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--border)]"}`}>
                     <span className="font-semibold block">{opt.label}</span>
                     <span className="text-sm text-[var(--secondary)]">{opt.desc}</span>
@@ -197,7 +197,7 @@ export default function StyleAssistantPage() {
               {colorOptions.map((opt) => {
                 const selected = prefs.colors?.includes(opt.value);
                 return (
-                  <button key={opt.value} type="button" onClick={() => setPrefs({ ...prefs, colors: toggleArray(prefs.colors, opt.value) })}
+                  <button key={opt.value} type="button" aria-pressed={!!selected} onClick={() => setPrefs({ ...prefs, colors: toggleArray(prefs.colors, opt.value) })}
                     className={`rounded-full px-5 py-2.5 text-sm font-medium ${selected ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--muted)]"}`}>{opt.label}</button>
                 );
               })}
@@ -207,7 +207,7 @@ export default function StyleAssistantPage() {
             <h2 className="text-lg font-semibold mb-4">محدوده بودجه</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {budgetOptions.map((opt) => (
-                <button key={opt.value} type="button" onClick={() => setPrefs({ ...prefs, budget: opt.value })}
+                <button key={opt.value} type="button" aria-pressed={prefs.budget === opt.value} onClick={() => setPrefs({ ...prefs, budget: opt.value })}
                   className={`rounded-xl border p-4 text-center ${prefs.budget === opt.value ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--border)]"}`}>
                   <span className="font-semibold block">{opt.label}</span>
                   <span className="text-sm text-[var(--secondary)]">{opt.range}</span>
@@ -226,7 +226,7 @@ export default function StyleAssistantPage() {
               {occasionOptions.map((opt) => {
                 const selected = prefs.occasion?.includes(opt.value);
                 return (
-                  <button key={opt.value} type="button" onClick={() => setPrefs({ ...prefs, occasion: toggleArray(prefs.occasion, opt.value) })}
+                  <button key={opt.value} type="button" aria-pressed={!!selected} onClick={() => setPrefs({ ...prefs, occasion: toggleArray(prefs.occasion, opt.value) })}
                     className={`rounded-full px-5 py-2.5 text-sm font-medium ${selected ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--muted)]"}`}>{opt.label}</button>
                 );
               })}
@@ -258,7 +258,7 @@ export default function StyleAssistantPage() {
         <div>
           <div className="text-center mb-8">
             <h2 className="text-2xl font-bold">پیشنهادهای کاتالوگ</h2>
-            <p className="mt-2 text-sm text-[var(--secondary)]">از محصولات نمونه ستچی</p>
+            <p className="mt-2 text-sm text-[var(--secondary)]">بر اساس قواعد تطبیق ساده با انتخاب‌های تو (بدون هوش مصنوعی) از ست‌های کاتالوگ ستچی</p>
           </div>
           <div className="space-y-8">
             {results.map((rec, idx) => (
@@ -272,8 +272,8 @@ export default function StyleAssistantPage() {
                     <h3 className="text-xl font-bold mt-1">{rec.outfit.titleFa}</h3>
                     <p className="mt-2 text-sm text-[var(--secondary)] flex-1">{rec.explanationFa}</p>
                     <div className="mt-4 flex justify-between items-center">
-                      <span className="font-semibold">{formatPrice(rec.outfit.estimatedPrice)}</span>
-                      <Link href={outfitHref(rec.outfit.id)} className="text-sm text-[var(--accent)] hover:underline">جزئیات ←</Link>
+                      <span className="font-semibold">{formatPrice(rec.outfit.estimatedPrice)} <span className="text-xs font-normal text-[var(--secondary)]">· {rec.outfit.items.length} تکه</span></span>
+                      <Link href={outfitHref(rec.outfit.id)} className="btn btn-primary px-4 py-2 text-sm">مشاهده ست و اجزا ←</Link>
                     </div>
                   </div>
                 </div>
@@ -281,14 +281,14 @@ export default function StyleAssistantPage() {
             ))}
           </div>
           <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-            <button type="button" onClick={restart} className="rounded-full border border-[var(--border)] px-8 py-3 text-sm">شروع دوباره</button>
-            <Link href="/wardrobe/" className="rounded-full bg-[var(--foreground)] px-8 py-3 text-center text-sm text-[var(--background)]">حالا از کمد خودت بساز</Link>
+            <button type="button" onClick={restart} className="btn btn-ghost px-8 py-3 text-sm">شروع دوباره</button>
+            <Link href="/wardrobe/" className="btn btn-cta px-8 py-3 text-center text-sm">حالا از کمد خودت بساز</Link>
           </div>
         </div>
       )}
 
       {loading && (
-        <div className="py-16 text-center">
+        <div className="py-16 text-center" role="status" aria-live="polite">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent" />
           <p className="mt-4 text-[var(--secondary)]">در حال ساخت پیشنهادها...</p>
         </div>
@@ -297,9 +297,9 @@ export default function StyleAssistantPage() {
       {step < 3 && !loading && (
         <div className="mt-12 flex justify-between">
           <button type="button" onClick={() => step > 0 && setStep(step - 1)} disabled={step === 0}
-            className={`rounded-full px-6 py-2.5 text-sm ${step === 0 ? "opacity-0 pointer-events-none" : "border border-[var(--border)]"}`}>قبلی</button>
+            className={`btn px-6 py-2.5 text-sm ${step === 0 ? "opacity-0 pointer-events-none" : "btn-ghost"}`}>قبلی</button>
           <button type="button" onClick={handleNext} disabled={!canProceed()}
-            className={`rounded-full px-8 py-2.5 text-sm font-medium ${canProceed() ? "bg-[var(--foreground)] text-[var(--background)]" : "bg-[var(--muted)] text-[var(--secondary)] cursor-not-allowed"}`}>
+            className={`btn px-8 py-2.5 text-sm font-medium ${canProceed() ? "btn-cta" : "bg-[var(--muted)] text-[var(--secondary)] cursor-not-allowed"}`}>
             {step === 2 ? "دریافت پیشنهادها" : "بعدی"}
           </button>
         </div>

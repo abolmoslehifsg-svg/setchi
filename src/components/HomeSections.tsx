@@ -6,6 +6,8 @@ import Link from "next/link";
 import Image from "@/components/SafeImage";
 import { AboutImage } from "@/components/AboutImage";
 import { OutfitCard } from "@/components/OutfitCard";
+import { LookbookGrid } from "@/components/home/Lookbook";
+import { OutfitCarousel } from "@/components/home/OutfitCarousel";
 import { Reveal } from "@/components/Reveal";
 import { outfits } from "@/data/outfits";
 import {
@@ -40,8 +42,10 @@ export function HomeSections() {
     };
   }, []);
 
-  const featured = liveOutfits.slice(0, 4);
-  const popular = liveOutfits.slice(2, 6);
+  // Featured and popular must not repeat the same outfit.
+  const featured = liveOutfits.slice(0, 3);
+  const popular = liveOutfits.slice(3, 7);
+  const carouselLooks = liveOutfits.slice(0, 5);
 
   return (
     <>
@@ -57,16 +61,26 @@ export function HomeSections() {
             </Link>
           </div>
         </Reveal>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {featured.map((o, i) => (
-            <Reveal key={o.id} delay={i * 70}>
-              <OutfitCard outfit={o} priority={i < 2} />
-            </Reveal>
-          ))}
-        </div>
+        <Reveal>
+          <LookbookGrid outfits={featured} />
+        </Reveal>
       </section>
 
-      <section className="section-alt">
+      {carouselLooks.length > 0 && (
+      <section className="section-alt" aria-labelledby="carousel-title">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
+          <Reveal>
+            <div className="mb-10">
+              <h2 id="carousel-title" className="text-2xl sm:text-3xl font-bold tracking-tight">ببین یک ست از چه تکه‌هایی ساخته شده</h2>
+              <p className="mt-2 text-[var(--secondary)]">قیمت هر تکه، موجودی و سایز را ببین و تکه‌های موجود را یکجا به سبد بینداز.</p>
+            </div>
+          </Reveal>
+          <OutfitCarousel outfits={carouselLooks} />
+        </div>
+      </section>
+      )}
+
+      <section>
        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
         <Reveal>
           <div className="mb-10">
@@ -100,7 +114,8 @@ export function HomeSections() {
        </div>
       </section>
 
-      <section className="py-16 lg:py-24">
+      {popular.length > 0 && (
+      <section className="section-alt py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
             <div className="mb-10">
@@ -117,6 +132,7 @@ export function HomeSections() {
           </div>
         </div>
       </section>
+      )}
 
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">

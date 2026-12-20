@@ -5,17 +5,16 @@ import Image from "@/components/SafeImage";
 import Link from "next/link";
 import { OutfitCard } from "@/components/OutfitCard";
 import { OutfitComments } from "@/components/OutfitComments";
+import { OutfitItems, type OutfitRow } from "@/components/outfit/OutfitItems";
 import {
   FIT_LABEL_FA,
   OCCASION_LABEL_FA,
-  ROLE_LABEL_FA,
   getOutfitSeasons,
   seasonLabel,
 } from "@/lib/outfit-meta";
 import { BUDGET_LABEL_FA, budgetBandOf } from "@/lib/budget";
 import {
   formatPrice,
-  productHref,
   getProductById,
   getOutfitTotalPrice,
 } from "@/data/products";
@@ -25,6 +24,9 @@ import {
   OUTFITS_UPDATED_EVENT,
 } from "@/lib/outfits-storage";
 import { getAlternatives, liveOutfitTotal } from "@/lib/outfit-swap";
+import { summarizeOutfit, wardrobeMatchCount } from "@/lib/outfit-availability";
+import { loadItemsAsync } from "@/lib/wardrobe/storage";
+import type { WardrobeItem } from "@/lib/wardrobe/types";
 import {
   isLookSaved,
   toggleSaveLook,
@@ -48,7 +50,8 @@ export function OutfitDetail({ id }: { id: string }) {
   const [related, setRelated] = useState<Outfit[]>([]);
   const [ready, setReady] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [swapRoleIdx, setSwapRoleIdx] = useState<number | null>(null);
+  const [activeIdx, setActiveIdx] = useState<number>(-1);
+  const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -83,6 +86,17 @@ export function OutfitDetail({ id }: { id: string }) {
     window.addEventListener(COLLECTIONS_EVENT, check);
     return () => window.removeEventListener(COLLECTIONS_EVENT, check);
   }, [outfit, selectedIds]);
+
+  // Local wardrobe (this browser only). Used for category-level hints; never sent anywhere.
+  useEffect(() => {
+    let alive = true;
+    loadItemsAsync()
+      .then((items) => alive && setWardrobe(items))
+      .catch(() => alive && setWardrobe([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const liveTotal = useMemo(() => {
     if (!selectedIds.length) return 0;
@@ -124,14 +138,19 @@ export function OutfitDetail({ id }: { id: string }) {
     return { ...item, productId: pid, product, idx };
   });
 
-  const alts =
-    swapRoleIdx !== null
-      ? getAlternatives(
-          lineItems[swapRoleIdx]?.productId || "",
-          lineItems[swapRoleIdx]?.role || "top",
-          6
-        )
-      : [];
+  const rows: OutfitRow[] = lineItems.map((r) => ({
+    idx: r.idx,
+    role: r.role,
+    productId: r.productId,
+    product: r.product,
+  }));
+  const summary = summarizeOutfit(rows);
+  const activeRow = activeIdx >= 0 ? lineItems[activeIdx] : undefined;
+  const alts = activeRow ? getAlternatives(activeRow.productId, activeRow.role, 6) : [];
+  // Only show wardrobe hints when the wardrobe actually has pieces; otherwise stay neutral.
+  const wardrobeCounts: Record<number, number> | null = wardrobe.length
+    ? Object.fromEntries(lineItems.map((r) => [r.idx, wardrobeMatchCount(r.role, wardrobe)]))
+    : null;
 
   const onSave = () => {
     const res = toggleSaveLook({
@@ -145,15 +164,31 @@ export function OutfitDetail({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
-        <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[var(--muted)]">
-          <Image
-            src={outfit.image}
-            alt={outfit.titleFa}
-            fill
-            className="object-cover"
-            priority
-            sizes="(max-width: 1024px) 100vw, 50vw"
-          />
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <div className="relative aspect-[4/5] max-h-[75vh] w-full overflow-hidden rounded-3xl bg-[var(--muted)] sm:aspect-[3/4] sm:max-h-none">
+            <Image
+              src={outfit.image}
+              alt={outfit.titleFa}
+              fill
+              className="object-cover"
+              priority
+              sizes="(max-width: 1024px) 100vw, 50vw"
+            />
+            {activeRow?.product && (
+              <div
+                className="absolute bottom-3 right-3 left-3 flex items-center gap-3 rounded-2xl bg-[var(--card)]/95 p-2.5 shadow-sm"
+                role="status"
+              >
+                <span className="relative h-12 w-10 shrink-0 overflow-hidden rounded-lg bg-[var(--muted)]">
+                  <Image src={activeRow.product.images[0]} alt="" fill className="object-cover" sizes="40px" />
+                </span>
+                <span className="min-w-0 text-xs">
+                  <span className="block text-[var(--secondary)]">قلم انتخاب‌شده</span>
+                  <span className="block truncate font-semibold">{activeRow.product.nameFa}</span>
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div>
@@ -203,104 +238,84 @@ export function OutfitDetail({ id }: { id: string }) {
             <p className="text-sm text-[var(--secondary)] leading-relaxed">{outfit.whyItWorksFa}</p>
           </div>
 
-          <div className="mt-8 rounded-xl border border-[var(--border)] p-5">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h3 className="font-semibold">اجزا · قابل تعویض</h3>
-              <span className="text-xs text-[var(--secondary)]">روی هر تکه بزن تا جایگزین ببینی</span>
+          <section className="mt-8" aria-labelledby="outfit-items-title">
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <h2 id="outfit-items-title" className="text-lg font-bold">
+                اجزای ست <span className="text-sm font-normal text-[var(--secondary)]">({summary.count} تکه)</span>
+              </h2>
+              <span className="text-xs text-[var(--secondary)]">روی هر تکه بزن تا جزئیات و جایگزین ببینی</span>
             </div>
-            <ul className="space-y-3">
-              {lineItems.map((row) => (
-                <li key={row.idx}>
-                  <button
-                    type="button"
-                    onClick={() => setSwapRoleIdx(swapRoleIdx === row.idx ? null : row.idx)}
-                    className={`w-full flex items-center gap-3 rounded-xl border p-2.5 text-right transition-colors ${
-                      swapRoleIdx === row.idx
-                        ? "border-[var(--interactive,#40E0D0)] bg-[var(--interactive-soft,rgba(64,224,208,0.15))]"
-                        : "border-[var(--border)] hover:bg-[var(--muted)]"
-                    }`}
-                  >
-                    <div className="relative w-14 h-16 shrink-0 rounded-lg overflow-hidden bg-[var(--muted)]">
-                      {row.product?.images?.[0] && (
-                        <Image src={row.product.images[0]} alt="" fill className="object-cover" sizes="56px" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-[var(--secondary)]">{ROLE_LABEL_FA[row.role] || row.role}</p>
-                      <p className="font-medium truncate text-sm">{row.product?.nameFa || "قطعه"}</p>
-                      <p className="text-xs mt-0.5">{row.product ? formatPrice(row.product.price) : "—"}</p>
-                    </div>
-                    <span className="text-[10px] shrink-0" style={{ color: "var(--interactive, #40E0D0)" }}>تعویض</span>
-                  </button>
-                  {swapRoleIdx === row.idx && (
-                    <div className="mt-2 grid grid-cols-3 gap-2 pr-1">
-                      {alts.length === 0 ? (
-                        <p className="col-span-3 text-xs text-[var(--secondary)] py-2">جایگزین هم‌دسته پیدا نشد.</p>
-                      ) : (
-                        alts.map((alt) => (
-                          <button
-                            key={alt.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedIds((prev) => {
-                                const next = [...prev];
-                                next[row.idx] = alt.id;
-                                return next;
-                              });
-                              setSwapRoleIdx(null);
-                            }}
-                            className="rounded-xl border border-[var(--border)] overflow-hidden hover:border-[var(--interactive,#40E0D0)] text-left"
-                          >
-                            <div className="relative aspect-square bg-[var(--muted)]">
-                              <Image src={alt.images[0]} alt={alt.nameFa} fill className="object-cover" sizes="100px" />
-                            </div>
-                            <div className="p-1.5">
-                              <p className="text-[10px] truncate">{alt.nameFa}</p>
-                              <p className="text-[10px] font-medium">{formatPrice(alt.price)}</p>
-                            </div>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-xs text-[var(--secondary)] leading-relaxed">
-              قیمت کل از جمع محصولات فعلی محاسبه می‌شود.
-            </p>
-          </div>
+            <OutfitItems
+              rows={rows}
+              selectedIdx={activeIdx}
+              onSelect={(i) => setActiveIdx((cur) => (cur === i ? -1 : i))}
+              wardrobeCounts={wardrobeCounts}
+              alternatives={alts}
+              onSwap={(i, pid) => {
+                setSelectedIds((prev) => {
+                  const next = [...prev];
+                  next[i] = pid;
+                  return next;
+                });
+                setActiveIdx(-1);
+              }}
+            />
+            {!wardrobeCounts && (
+              <p className="mt-3 text-xs text-[var(--secondary)]">
+                کمدت را بساز تا ببینی از این ست چه تکه‌هایی را از قبل داری.{" "}
+                <Link href="/wardrobe/" className="text-link">رفتن به کمد</Link>
+              </p>
+            )}
+            {wardrobeCounts && (
+              <p className="mt-3 text-xs text-[var(--secondary)]">
+                «در کمد من» یعنی در کمدت تکه‌ای از همین دسته داری؛ این‌که دقیقاً همین محصول را داری یا نه، ثبت نمی‌شود.
+              </p>
+            )}
+          </section>
 
-          <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-t border-[var(--border)] pt-6">
-            <div>
-              <p className="text-sm text-[var(--secondary)]">قیمت ترکیب فعلی</p>
-              <p className="text-2xl font-bold mt-1">{formatPrice(liveTotal)}</p>
-              {priceMismatch && (
-                <p className="text-[11px] mt-1" style={{ color: "var(--warning, #8A4B16)" }}>
-                  تخمین قبلی کاتالوگ: {formatPrice(catalogEstimate)} — قیمت زنده از محصولات به‌روز است
+          <div className="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-sm text-[var(--secondary)]">قیمت کل ست ({summary.count} تکه)</p>
+                <p className="mt-1 text-2xl font-bold">
+                  {summary.total > 0 ? formatPrice(summary.total) : "—"}
                 </p>
-              )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={onSave}
+                  aria-pressed={saved}
+                  className={`btn px-5 py-3 text-sm ${saved ? "btn-primary" : "btn-ghost"}`}
+                >
+                  {saved ? "ذخیره شد ✓" : "ذخیره در کالکشن"}
+                </button>
+                <Link href="/style-assistant/" className="btn btn-cta px-6 py-3 text-sm">
+                  ساخت استایل مشابه
+                </Link>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={onSave}
-                className={`rounded-full px-5 py-3 text-sm font-medium border transition-colors ${
-                  saved
-                    ? "border-transparent"
-                    : "border-[var(--border)] hover:bg-[var(--muted)]"
-                }`}
-                style={saved ? { background: "var(--interactive, #40E0D0)", color: "#171717" } : undefined}
-              >
-                {saved ? "ذخیره شد ✓" : "ذخیره در کالکشن"}
-              </button>
-              <Link
-                href="/style-assistant/"
-                className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm font-medium text-[var(--background)] hover:opacity-90"
-              >
-                ساخت استایل مشابه
-              </Link>
-            </div>
+            {(summary.unavailableCount > 0 || summary.missingCount > 0) && (
+              <p className="mt-3 rounded-xl bg-[var(--muted)] p-3 text-xs leading-relaxed" role="status">
+                {summary.unavailableCount > 0 && (
+                  <>
+                    {summary.unavailableCount} تکه از این ست الان ناموجود است. جمع بالا همه‌ی تکه‌ها را شامل می‌شود؛
+                    جمع تکه‌های موجود: <strong>{formatPrice(summary.availableTotal)}</strong> ({summary.availableCount} تکه).{" "}
+                  </>
+                )}
+                {summary.missingCount > 0 && (
+                  <>اطلاعات {summary.missingCount} تکه در دسترس نیست و در جمع نیامده است.</>
+                )}
+              </p>
+            )}
+            {priceMismatch && (
+              <p className="mt-2 text-[11px]" style={{ color: "var(--warning, #8A4B16)" }}>
+                تخمین قبلی کاتالوگ: {formatPrice(catalogEstimate)} — قیمت زنده از محصولات به‌روز است
+              </p>
+            )}
+            <p className="mt-3 text-xs text-[var(--secondary)]">
+              برای خرید، هر تکه را از صفحه‌ی محصولش با سایز و رنگ دلخواه به سبد اضافه کن.
+            </p>
           </div>
 
           <p className="mt-4 text-[11px] text-[var(--secondary)]">
@@ -310,31 +325,6 @@ export function OutfitDetail({ id }: { id: string }) {
           </p>
         </div>
       </div>
-
-      <section className="mt-16 lg:mt-24">
-        <h2 className="text-2xl font-bold mb-8">لینک مستقیم محصولات</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {lineItems.map((row) =>
-            row.product ? (
-              <Link
-                key={row.productId + row.role}
-                href={productHref(row.product.id)}
-                prefetch={false}
-                className="group flex gap-4 p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:shadow-md transition-shadow"
-              >
-                <div className="relative w-24 h-28 shrink-0 rounded-lg overflow-hidden bg-[var(--muted)]">
-                  <Image src={row.product.images[0]} alt={row.product.nameFa} fill className="object-cover" sizes="96px" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <span className="text-xs text-[var(--accent)] font-medium">{ROLE_LABEL_FA[row.role] || row.role}</span>
-                  <h3 className="font-semibold mt-1 group-hover:text-[var(--accent)] transition-colors truncate">{row.product.nameFa}</h3>
-                  <p className="mt-2 text-sm font-medium">{formatPrice(row.product.price)}</p>
-                </div>
-              </Link>
-            ) : null
-          )}
-        </div>
-      </section>
 
       <OutfitComments outfitId={outfit.id} />
 

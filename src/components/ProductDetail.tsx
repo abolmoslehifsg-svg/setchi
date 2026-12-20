@@ -6,7 +6,7 @@ import Link from "next/link";
 import { OutfitCard } from "@/components/OutfitCard";
 import { OrderPanel } from "@/components/OrderPanel";
 import { outfits } from "@/data/outfits";
-import { FALLBACK_IMAGE, formatPrice, isOrderable } from "@/data/products";
+import { FALLBACK_IMAGE, formatPrice, hasKnownStock, isOrderable } from "@/data/products";
 import { choiceAvailable, findVariant, hasColors, hasSizes, resolveVariant } from "@/lib/variants";
 import { LiveProductPrice } from "@/components/LiveProductPrice";
 import { categoryLabel } from "@/lib/categories";
@@ -73,11 +73,11 @@ export function ProductDetail({
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
-        <div>
-          <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-[var(--muted)]">
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <div className="relative aspect-[4/5] max-h-[75vh] w-full overflow-hidden rounded-3xl bg-[var(--muted)] sm:aspect-[3/4] sm:max-h-none">
             <Image
               src={images[imgIdx] || images[0]}
-              alt={product.nameFa}
+              alt={`${product.nameFa} — تصویر ${imgIdx + 1} از ${images.length}`}
               fill
               className="object-cover"
               priority
@@ -89,21 +89,44 @@ export function ProductDetail({
                 onToggle={() => toggleProductFavorite(product.id)}
               />
             </div>
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImgIdx((i) => (i + 1) % images.length)}
+                  className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--card)]/90 text-lg shadow-sm hover:bg-[var(--card)]"
+                  aria-label="تصویر بعدی"
+                >
+                  ›
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImgIdx((i) => (i - 1 + images.length) % images.length)}
+                  className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--card)]/90 text-lg shadow-sm hover:bg-[var(--card)]"
+                  aria-label="تصویر قبلی"
+                >
+                  ‹
+                </button>
+                <span className="absolute bottom-3 right-3 rounded-full bg-[var(--card)]/90 px-2.5 py-1 text-xs" aria-hidden>
+                  {imgIdx + 1} / {images.length}
+                </span>
+              </>
+            )}
           </div>
           {images.length > 1 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto">
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="تصاویر محصول">
               {images.map((src, i) => (
                 <button
                   key={src + i}
                   type="button"
                   onClick={() => setImgIdx(i)}
-                  className={`relative h-16 w-14 shrink-0 overflow-hidden rounded-lg border ${
-                    i === imgIdx ? "border-[var(--primary)]" : "border-[var(--border)]"
+                  className={`relative h-20 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors ${
+                    i === imgIdx ? "border-[var(--primary)]" : "border-transparent opacity-80 hover:opacity-100"
                   }`}
                   aria-label={`تصویر ${i + 1}`}
                   aria-pressed={i === imgIdx}
                 >
-                  <Image src={src} alt="" fill className="object-cover" sizes="56px" />
+                  <Image src={src} alt="" fill className="object-cover" sizes="64px" loading="lazy" />
                 </button>
               ))}
             </div>
@@ -113,6 +136,13 @@ export function ProductDetail({
         <div>
           <p className="text-sm text-[var(--accent)] font-medium">{product.categoryFa || categoryLabel(product.category)}</p>
           <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">{product.nameFa}</h1>
+          {(product.brandFa || product.sellerName) && (
+            <p className="mt-2 text-sm text-[var(--secondary)]">
+              {product.brandFa && <span>برند: {product.brandFa}</span>}
+              {product.brandFa && product.sellerName && " · "}
+              {product.sellerName && <span>فروشنده: {product.sellerName}</span>}
+            </p>
+          )}
           <div className="mt-4">
             {product.source === "db" ? (
               <div className="text-2xl font-bold" aria-live="polite">
@@ -148,7 +178,7 @@ export function ProductDetail({
                       onClick={() => setSize(s)}
                       disabled={!avail}
                       title={avail ? undefined : "ناموجود"}
-                      className={`min-w-11 h-11 px-3 flex items-center justify-center rounded-lg border text-sm font-medium transition-colors disabled:opacity-40 disabled:line-through ${
+                      className={`min-w-11 h-11 px-3 flex items-center justify-center rounded-lg border text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through ${
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
                           : "border-[var(--border)] hover:border-[var(--primary)]"
@@ -156,6 +186,7 @@ export function ProductDetail({
                       aria-pressed={active}
                     >
                       {s}
+                      {!avail && <span className="sr-only"> (ناموجود)</span>}
                     </button>
                   );
                 })}
@@ -178,14 +209,16 @@ export function ProductDetail({
                       onClick={() => setColor(c)}
                       disabled={!avail}
                       title={avail ? undefined : "ناموجود"}
-                      className={`rounded-full px-3 py-1.5 text-sm border transition-colors disabled:opacity-40 disabled:line-through ${
+                      className={`rounded-full px-3 py-1.5 text-sm border transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through ${
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
                           : "border-[var(--border)] bg-[var(--muted)] hover:border-[var(--primary)]"
                       }`}
                       aria-pressed={active}
                     >
+                      {active && <span aria-hidden>✓ </span>}
                       {c}
+                      {!avail && <span className="sr-only"> (ناموجود)</span>}
                     </button>
                   );
                 })}
@@ -198,8 +231,18 @@ export function ProductDetail({
             <p>ارسال و مرجوعی پس از تأیید فروشنده هماهنگ می‌شود.</p>
           </div>
 
+          <p className="mt-4 text-sm font-medium" role="status">
+            {soldOut ? (
+              <span>✕ ناموجود</span>
+            ) : hasKnownStock(product) && product.stock <= 5 ? (
+              <span>✓ موجود — فقط {product.stock} عدد باقی مانده</span>
+            ) : (
+              <span>✓ موجود</span>
+            )}
+          </p>
+
           {!soldOut ? (
-            <div className="mt-8">
+            <div className="mt-4">
               {!canAdd && (
                 <p className="mb-2 text-xs text-[var(--secondary)]" role="status">
                   {resolved && !comboOk ? "این ترکیب سایز و رنگ موجود نیست." : "سایز و رنگ را انتخاب کن، بعد به سبد اضافه کن."}
@@ -222,11 +265,11 @@ export function ProductDetail({
               />
             </div>
           ) : (
-            <p className="mt-8 text-sm text-red-600">فعلاً قابل سفارش نیست.</p>
+            <p className="mt-4 text-sm text-red-600">فعلاً قابل سفارش نیست.</p>
           )}
 
           <div className="mt-6">
-            <Link href="/products/" className="rounded-full border border-[var(--border)] px-7 py-3 text-sm font-medium hover:bg-[var(--muted)]">
+            <Link href="/products/" className="btn btn-ghost px-7 py-3 text-sm">
               بازگشت به کاتالوگ
             </Link>
           </div>

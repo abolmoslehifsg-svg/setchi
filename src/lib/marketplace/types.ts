@@ -15,6 +15,7 @@ export interface Seller {
   shop_name: string;
   slug: string;
   description: string | null;
+  city?: string | null;
   status: SellerStatus;
   commission_pct: number;
 }

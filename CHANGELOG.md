@@ -122,3 +122,8 @@ PBKDF2 (see BUG_REVIEW), dependency versions, `next` (audit fix needs next@16).
 - `MIGRATION_GUIDE.md` rewritten with the complete order incl. `20261216` before `commerce.sql` (was a P0 omission); `BUG_REVIEW.md` round 7/7b; `12_DOMAIN_EVALUATION.md` brought up to date.
 - `orders-client.ts`: `P0409` / `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD` → non-retryable `conflict`; `IDEMPOTENCY_KEY_REQUIRED` → validation.
 - `package.json` `engines.node >=22.22.2` (lockfile's strictest requirement: jsdom ^22.22.2) and `.nvmrc`.
+
+## Seller system (2026-12-20)
+- Migration `20261227_seller_system.sql`: seller RPCs, review workflow with rejection note, guard triggers, seller storage policies.
+- Seller Center pages (dashboard, products, product form, orders, settings, register, login) and `/admin/review/`.
+- See `SELLER_SYSTEM.md`.

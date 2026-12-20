@@ -23,6 +23,7 @@ const GROUPS: MenuGroup[] = [
     items: [
       { href: "/admin/", label: "داشبورد", icon: "⌂" },
       { href: "/admin/products/", label: "محصولات", icon: "▤" },
+      { href: "/admin/review/", label: "بازبینی فروشندگان", icon: "✔" },
       { href: "/admin/categories/", label: "دسته‌ها", icon: "▦" },
       { href: "/admin/outfits/", label: "استایل‌ها", icon: "✦" },
       { href: "/admin/pricing/", label: "قیمت و تخفیف", icon: "%" },

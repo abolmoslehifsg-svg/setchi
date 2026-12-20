@@ -17,6 +17,8 @@ import {
 
 type Tab = "items" | "build" | "saved" | "missing";
 
+const SEASON_FA: Record<string, string> = { spring: "بهار", summer: "تابستان", fall: "پاییز", winter: "زمستان", all: "همه فصل‌ها" };
+
 export default function WardrobePage() {
   const w = useWardrobe();
   const [tab, setTab] = useState<Tab>("items");
@@ -44,6 +46,7 @@ export default function WardrobePage() {
   const [bulkColor, setBulkColor] = useState("black");
   const [bulkStyle, setBulkStyle] = useState<WardrobeStyle>("casual");
   const [lastBulkIds, setLastBulkIds] = useState<string[]>([]);
+  const [catFilter, setCatFilter] = useState<WardrobeCategory | "all">("all");
 
   useEffect(() => {
     try {
@@ -172,11 +175,11 @@ export default function WardrobePage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <input ref={bulkRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => onBulkFiles(e.target.files)} />
-          <button type="button" onClick={() => setShowBulk(true)} disabled={busy} className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)] disabled:opacity-50">
+          <button type="button" onClick={() => setShowBulk(true)} disabled={busy} className="btn btn-primary px-5 py-2.5 text-sm disabled:opacity-50">
             {busy && bulkProgress ? `آپلود ${bulkProgress.done}/${bulkProgress.total}` : "آپلود دسته‌جمعی"}
           </button>
-          <button type="button" onClick={() => { resetForm(); setShowAdd(true); }} className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm">افزودن تکی</button>
-          <button type="button" onClick={run} disabled={w.items.length < 2} className="rounded-full border border-[var(--border)] px-5 py-2.5 text-sm disabled:opacity-40">ساخت استایل</button>
+          <button type="button" onClick={() => { resetForm(); setShowAdd(true); }} className="btn btn-ghost px-5 py-2.5 text-sm">افزودن تکی</button>
+          <button type="button" onClick={run} disabled={w.items.length < 2} className="btn btn-ghost px-5 py-2.5 text-sm disabled:opacity-40">ساخت استایل</button>
         </div>
       </div>
 
@@ -202,9 +205,9 @@ export default function WardrobePage() {
         <div className="rounded-2xl border border-[var(--border)] p-3"><p className="text-xs text-[var(--secondary)]">حجم تقریبی</p><p className="text-lg font-semibold">{estimateStorageMb(w.items)} MB</p></div>
       </div>
 
-      <div className="flex gap-1 border-b border-[var(--border)] mb-6 overflow-x-auto">
+      <div className="flex gap-1 border-b border-[var(--border)] mb-6 overflow-x-auto" role="tablist" aria-label="بخش‌های کمد">
         {([["items","لباس‌ها"],["build","ساخت استایل"],["saved","ذخیره‌ها"],["missing","چی کم داری؟"]] as [Tab,string][]).map(([id,l]) => (
-          <button key={id} type="button" onClick={() => setTab(id)} className={`px-4 py-2 text-sm border-b-2 -mb-px ${tab===id?"border-[var(--accent)] text-[var(--accent)]":"border-transparent text-[var(--secondary)]"}`}>{l}</button>
+          <button key={id} type="button" role="tab" aria-selected={tab===id} onClick={() => setTab(id)} className={`min-h-11 whitespace-nowrap px-4 py-2 text-sm border-b-2 -mb-px ${tab===id?"border-[var(--primary)] font-semibold text-[var(--primary)]":"border-transparent text-[var(--secondary)] hover:text-[var(--foreground)]"}`}>{l}</button>
         ))}
       </div>
 
@@ -214,13 +217,22 @@ export default function WardrobePage() {
             <p className="text-xl font-semibold">کمد خالی است</p>
             <p className="mt-3 text-sm text-[var(--secondary)] leading-relaxed">اول نوع لباس را انتخاب کن (مثلاً شلوار)، بعد چند عکس را با هم آپلود کن.</p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <button type="button" onClick={() => setShowBulk(true)} className="rounded-full bg-[var(--foreground)] px-8 py-3 text-sm text-[var(--background)]">آپلود دسته‌جمعی</button>
-              <button type="button" onClick={() => setShowAdd(true)} className="rounded-full border border-[var(--border)] px-8 py-3 text-sm">افزودن تکی</button>
+              <button type="button" onClick={() => setShowBulk(true)} className="btn btn-primary px-8 py-3 text-sm">آپلود دسته‌جمعی</button>
+              <button type="button" onClick={() => setShowAdd(true)} className="btn btn-ghost px-8 py-3 text-sm">افزودن تکی</button>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {w.items.map((item) => (
+          <div>
+            <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="فیلتر دسته">
+              {(["all", ...Array.from(new Set(w.items.map((i) => i.category)))] as (WardrobeCategory | "all")[]).map((k) => (
+                <button key={k} type="button" onClick={() => setCatFilter(k)} aria-pressed={catFilter === k}
+                  className={`min-h-11 rounded-full border px-4 text-sm ${catFilter === k ? "border-transparent bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] hover:bg-[var(--muted)]"}`}>
+                  {k === "all" ? `همه (${w.items.length})` : CATEGORY_LABELS[k]}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {w.items.filter((i) => catFilter === "all" || i.category === catFilter).map((item) => (
               <div key={item.id} className={`rounded-2xl border overflow-hidden bg-[var(--card)] ${lastBulkIds.includes(item.id) ? "border-[var(--accent)] ring-1 ring-[var(--accent)]" : "border-[var(--border)]"}`}>
                 <div className="relative aspect-square bg-[var(--muted)]">
                   <Image src={item.imageData} alt={item.name} fill unoptimized className="object-cover" sizes="200px" />
@@ -230,14 +242,18 @@ export default function WardrobePage() {
                 </div>
                 <div className="p-3">
                   <p className="text-sm font-medium truncate">{item.name}</p>
-                  <p className="text-xs text-[var(--secondary)]">{CATEGORY_LABELS[item.category]}</p>
-                  <div className="flex gap-2 mt-1">
-                    <button type="button" onClick={() => openEdit(item)} className="text-xs text-[var(--accent)]">ویرایش</button>
-                    <button type="button" onClick={() => { if(confirm("حذف؟")) w.removeItem(item.id); }} className="text-xs text-red-600">حذف</button>
+                  <p className="text-xs text-[var(--secondary)]">
+                    {CATEGORY_LABELS[item.category]} · {COLOR_OPTIONS.find((c) => c.value === item.mainColor)?.label ?? item.mainColor}
+                    {item.season && item.season !== "all" ? ` · ${SEASON_FA[item.season]}` : ""}
+                  </p>
+                  <div className="mt-1 flex gap-1">
+                    <button type="button" onClick={() => openEdit(item)} aria-label={`ویرایش ${item.name}`} className="min-h-11 px-2 text-xs font-medium text-[var(--primary)]">ویرایش</button>
+                    <button type="button" onClick={() => { if(confirm("حذف؟")) w.removeItem(item.id); }} aria-label={`حذف ${item.name}`} className="min-h-11 px-2 text-xs font-medium text-red-700">حذف</button>
                   </div>
                 </div>
               </div>
             ))}
+            </div>
           </div>
         )
       )}
@@ -245,27 +261,27 @@ export default function WardrobePage() {
       {tab==="build" && (
         <div className="grid lg:grid-cols-12 gap-6">
           <div className="lg:col-span-4 space-y-3">
-            <select className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" value={w.prefs.occasion||""} onChange={(e)=>w.setPrefs({...w.prefs, occasion:(e.target.value||undefined) as WardrobeOccasion|undefined})}>
+            <select aria-label="موقعیت" className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" value={w.prefs.occasion||""} onChange={(e)=>w.setPrefs({...w.prefs, occasion:(e.target.value||undefined) as WardrobeOccasion|undefined})}>
               <option value="">موقعیت</option>
               <option value="everyday">روزمره</option><option value="school">دانشگاه</option>
               <option value="work">کار</option><option value="party">مهمانی</option>
               <option value="date">قرار</option><option value="formal">رسمی</option><option value="sports">ورزش</option>
             </select>
-            <select className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" value={w.prefs.style||""} onChange={(e)=>w.setPrefs({...w.prefs, style:(e.target.value||undefined) as WardrobeStyle|undefined})}>
+            <select aria-label="استایل" className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" value={w.prefs.style||""} onChange={(e)=>w.setPrefs({...w.prefs, style:(e.target.value||undefined) as WardrobeStyle|undefined})}>
               <option value="">استایل</option>
               <option value="streetwear">استریت‌ویر</option><option value="casual">کژوال</option>
               <option value="minimal">مینیمال</option><option value="sporty">اسپرتی</option>
             </select>
-            <select className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" value={w.prefs.season||""} onChange={(e)=>w.setPrefs({...w.prefs, season:(e.target.value||undefined) as WardrobeSeason|undefined})}>
+            <select aria-label="فصل" className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" value={w.prefs.season||""} onChange={(e)=>w.setPrefs({...w.prefs, season:(e.target.value||undefined) as WardrobeSeason|undefined})}>
               <option value="">فصل</option>
               <option value="spring">بهار</option><option value="summer">تابستان</option>
               <option value="fall">پاییز</option><option value="winter">زمستان</option>
             </select>
-            <button type="button" onClick={run} disabled={w.items.length<2} className="w-full rounded-full bg-[var(--foreground)] py-3 text-sm text-[var(--background)] disabled:opacity-40">تولید ترکیب</button>
+            <button type="button" onClick={run} disabled={w.items.length<2} className="btn btn-primary w-full py-3 text-sm disabled:opacity-40">تولید ترکیب</button>
           </div>
           <div className="lg:col-span-8">
             {!current ? (
-              <div className="border border-dashed border-[var(--border)] rounded-2xl p-10 text-center text-[var(--secondary)] text-sm">ترکیبی تولید نشده</div>
+              <div className="border border-dashed border-[var(--border)] rounded-2xl p-10 text-center text-[var(--secondary)] text-sm" role="status">{w.items.length < 2 ? "برای ساخت ترکیب حداقل دو لباس در کمد لازم است." : "موقعیت و فصل را انتخاب کن و «تولید ترکیب» را بزن."}</div>
             ) : (
               <div>
                 <div className="flex justify-between text-sm text-[var(--secondary)] mb-3">
@@ -338,7 +354,7 @@ export default function WardrobePage() {
       )}
 
       {showBulk && (
-        <div className="fixed inset-0 z-[100] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-[100] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="آپلود دسته‌جمعی">
           <div className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--background)] border border-[var(--border)] p-5">
             <div className="flex justify-between mb-2">
               <h2 className="font-bold">آپلود دسته‌جمعی</h2>
@@ -377,7 +393,7 @@ export default function WardrobePage() {
       )}
 
       {showAdd && (
-        <div className="fixed inset-0 z-[100] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-[100] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={editingId ? "ویرایش لباس" : "افزودن لباس"}>
           <div className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--background)] border border-[var(--border)] p-5">
             <div className="flex justify-between mb-3">
               <h2 className="font-bold">{editingId ? "ویرایش لباس" : "افزودن لباس"}</h2>
@@ -389,30 +405,32 @@ export default function WardrobePage() {
               {preview ? <img src={preview} alt="" className="absolute inset-0 w-full h-full object-cover" /> : <span className="text-sm">{busy?"...":"آپلود / دوربین"}</span>}
             </button>
             <div className="mt-3 space-y-2">
-              <input value={name} onChange={(e)=>setName(e.target.value)} placeholder="نام" className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm bg-white" />
+              <label className="block text-xs text-[var(--secondary)]">نام لباس
+                <input value={name} onChange={(e)=>setName(e.target.value)} placeholder="مثلاً تی‌شرت سفید ساده" aria-invalid={!!error && !name.trim()} className="mt-1 w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm text-[var(--foreground)] bg-white" />
+              </label>
               <div className="grid grid-cols-2 gap-2">
-                <select value={category} onChange={(e)=>setCategory(e.target.value as WardrobeCategory)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
+                <select aria-label="نوع لباس" value={category} onChange={(e)=>setCategory(e.target.value as WardrobeCategory)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
                   {Object.entries(CATEGORY_LABELS).map(([k,v])=> <option key={k} value={k}>{v}</option>)}
                 </select>
-                <select value={mainColor} onChange={(e)=>setMainColor(e.target.value)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
+                <select aria-label="رنگ اصلی" value={mainColor} onChange={(e)=>setMainColor(e.target.value)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
                   {COLOR_OPTIONS.map(c=> <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
-                <select value={style} onChange={(e)=>setStyle(e.target.value as WardrobeStyle)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
+                <select aria-label="استایل" value={style} onChange={(e)=>setStyle(e.target.value as WardrobeStyle)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
                   <option value="streetwear">استریت‌ویر</option><option value="casual">کژوال</option><option value="minimal">مینیمال</option><option value="sporty">اسپرتی</option>
                 </select>
-                <select value={fit} onChange={(e)=>setFit(e.target.value as WardrobeFit)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
+                <select aria-label="فیت" value={fit} onChange={(e)=>setFit(e.target.value as WardrobeFit)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
                   <option value="oversized">اورسایز</option><option value="regular">معمولی</option><option value="slim">اسلیم</option>
                 </select>
-                <select value={season} onChange={(e)=>setSeason(e.target.value as WardrobeSeason)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
+                <select aria-label="فصل" value={season} onChange={(e)=>setSeason(e.target.value as WardrobeSeason)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
                   <option value="all">همه فصل‌ها</option><option value="spring">بهار</option><option value="summer">تابستان</option><option value="fall">پاییز</option><option value="winter">زمستان</option>
                 </select>
-                <select value={pattern} onChange={(e)=>setPattern(e.target.value as WardrobePattern)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
+                <select aria-label="طرح" value={pattern} onChange={(e)=>setPattern(e.target.value as WardrobePattern)} className="rounded-xl border border-[var(--border)] px-2 py-2 text-sm bg-white">
                   <option value="solid">ساده</option><option value="striped">راه‌راه</option><option value="checked">چهارخانه</option><option value="printed">طرح‌دار</option>
                 </select>
               </div>
             </div>
-            {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-            <button type="button" onClick={submit} className="mt-4 w-full rounded-full bg-[var(--foreground)] py-3 text-sm text-[var(--background)]">
+            {error && <p className="mt-2 text-sm text-red-700" role="alert">{error}</p>}
+            <button type="button" onClick={submit} className="btn btn-primary mt-4 w-full py-3 text-sm">
               {editingId ? "ذخیره تغییرات" : "افزودن به کمد"}
             </button>
           </div>

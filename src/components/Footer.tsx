@@ -66,12 +66,14 @@ export function Footer() {
 
   if (pathname?.includes("/admin")) return null;
 
-  const siteLinks = footerNav.length
+  const configuredSiteLinks = footerNav.length
     ? footerNav
-    : [
-        { href: "/about/", label: "درباره" },
-        { href: "/contact/", label: "تماس" },
-      ];
+    : [{ href: "/about/", label: "درباره" }];
+
+  // Keep the contact page as its own prominent footer item, not inside the site menu.
+  const siteLinks = configuredSiteLinks.filter(
+    (item) => item.href.replace(/\/+$/, "") !== "/contact"
+  );
 
   return (
     <footer className="site-footer mt-auto bg-[var(--primary)] text-[var(--primary-foreground)]">
@@ -116,23 +118,12 @@ export function Footer() {
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold uppercase tracking-wider text-white/40 mb-4">
-              ارتباط
-            </h4>
-            <ul className="space-y-3 text-sm">
-              {c.telegramUrl && (
-                <li>
-                  <a
-                    href={safeHref(c.telegramUrl)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-white/80 hover:text-white"
-                  >
-                    {c.telegramLabel || "تلگرام"}
-                  </a>
-                </li>
-              )}
-            </ul>
+            <Link
+              href="/contact/"
+              className="inline-flex text-lg font-semibold text-white/90 transition-colors hover:text-[#D58A5B]"
+            >
+              ارتباط با ما
+            </Link>
           </div>
         </div>
 

@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "@/components/SafeImage";
 import { useCart } from "@/context/CartContext";
-import { formatPrice, getProductById, productHref, type LiveProduct } from "@/data/products";
+import { formatPrice, productHref, type LiveProduct } from "@/data/products";
+import { getDemoProductById } from "@/lib/demo-products";
 import { outfitHref } from "@/lib/outfits-storage";
 import { ROLE_LABEL_FA } from "@/lib/outfit-meta";
 import { choiceAvailable, hasColors, hasSizes } from "@/lib/variants";
@@ -33,7 +34,7 @@ export function OutfitCarousel({ outfits }: { outfits: Outfit[] }) {
       (outfit?.items ?? []).map((it, idx) => ({
         idx,
         role: it.role,
-        product: getProductById(it.productId) as LiveProduct | undefined,
+        product: getDemoProductById(it.productId) as LiveProduct | undefined,
       })),
     [outfit]
   );

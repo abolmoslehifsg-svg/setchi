@@ -2,6 +2,7 @@ import Image from "@/components/SafeImage";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOutfitById, outfits } from "@/data/outfits";
+import { supabaseEnvConfigured } from "@/lib/supabase/configured";
 import { formatPrice, getProductById, productHref, type LiveProduct } from "@/data/products";
 import { OutfitCard } from "@/components/OutfitCard";
 
@@ -29,7 +30,8 @@ export default async function OutfitDetailPage({ params }: Props) {
   if (!outfit) notFound();
 
   const products = outfit.items.flatMap((item) => {
-    const product = getProductById(item.productId);
+    // database mode: sample ids are not real products -> no sample links/prices
+    const product = supabaseEnvConfigured() ? undefined : getProductById(item.productId);
     return product ? [{ ...product, role: item.role }] : [];
   });
 

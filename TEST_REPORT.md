@@ -8,7 +8,7 @@ Linux sandbox, Node (project `engines`), Vitest 5.1.2, PGlite 17 (WASM PostgreSQ
 |---|---|---|
 | Typecheck | `npx tsc --noEmit` | 0 errors |
 | Lint | `npm run lint` | 0 errors/warnings output |
-| Full tests | `npm test` | **71 files passed, 1 skipped; 975 tests passed, 19 skipped, 0 failed** |
+| Full tests | `npm test` | **80 files passed, 1 skipped; 1045 tests passed, 19 skipped, 0 failed** (V7.2 final run; V7.1 was 975) |
 | Drift expectations fresh | `node scripts/gen-drift-expectations.mjs --check` | up to date |
 | Build (GitHub Pages path) | `NEXT_PUBLIC_BASE_PATH=/setchi npm run build` | OK |
 | Export check | `node scripts/verify-export.mjs out /setchi` | OK |
@@ -26,3 +26,6 @@ The 19 skipped tests are pre-existing (conditionally skipped suites); v7 had 887
 ## What these tests are NOT
 They run on PGlite with a simulated `auth.uid()` and a fake `storage` schema. They do **not** exercise real Supabase: PostgREST, the Storage service, real JWTs, hosted PG version/extensions, or production data. **Real-Supabase verification: NOT VERIFIED. Cloudflare deployment verification: NOT VERIFIED. GitHub Actions: not run.**
 Not tested at all: real concurrent sessions, partial-refund netting (schema limitation), real image upload through Storage.
+
+## V7.2 additions (local simulation only)
+New suites: `catalog-diagnostic.test.ts` (7), `cms-foundation.test.ts` (21, PGlite), `page-builder/validate.test.ts`, `client.test.ts`, `PageRenderer.test.tsx` (29 together), `demo-products`, `SafeImage`, `/seller`, `OutfitCarousel.db-mode`. Both builds (`/setchi` and root) + `verify-export` OK; guard grep empty. Not run: real Supabase, Cloudflare, browser E2E (no Playwright in the repo).

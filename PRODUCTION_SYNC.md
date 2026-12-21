@@ -8,6 +8,7 @@ Status of this document: prepared offline. The authoring environment could NOT r
 | `20261225_reconcile_admin_and_storefront_security.sql` | replaces `admin_save_product`; `storefront_stock` → `security_invoker=true`; recreates policy `inventory_public_storefront_read`; column grants `sellers(id,status)`, `inventory(variant_id,quantity,reserved)` to anon/authenticated | none (no rows touched). Risk: if the storefront can no longer read stock, restore with the previous view definition (kept in `20261221`). |
 | `20261226_style_advisor_profiles.sql` | new table `style_profiles` (owner-only RLS) + private bucket `style-photos` | additive |
 | `20261228_seller_security_hardening.sql` (V7.1) | stricter `products_guard_seller_changes` / `images_guard_seller_changes`; helper `_order_is_paid_state`; seller order policies and RPCs limited to paid-ever states; `admin_review_product` completeness check; explicit grants on RLS helpers | additive, no rows touched. Sellers will no longer see unpaid/cancelled orders. Rollback: `supabase/migrations_down/20261228_seller_security_hardening.down.sql` (re-opens the vulnerabilities; data unchanged). |
+| `20261229_cms_foundation.sql` (V7.2) | new tables `cms_pages`, `cms_page_revisions`, `cms_audit_log` + admin-only RPCs + public `cms_get_published`. Additive, no existing table touched. Down script **drops all CMS data**. | none for existing data |
 | `20261227_seller_system.sql` | `products.review_note`; seller RPCs; guard triggers; `products_seller_update` policy restricted to non-active statuses; seller Storage policies on `product-images` under `sellers/<own seller id>/` | additive; replaces one policy. Down script: `supabase/migrations_down/20261227_seller_system.down.sql` |
 
 `20261223_admin_products.applied-live.sql` is only a marker (the live migration was applied via MCP); the replayable file is `20261223_admin_products.sql`. Do not run the marker.
@@ -18,7 +19,7 @@ Status of this document: prepared offline. The authoring environment could NOT r
 3. Prefer a Supabase **branch / staging project** to rehearse steps 3–4 first.
 
 ## 3. Apply (only after approval), in order, one file at a time in the SQL editor
-`20261225` → `20261226` → `20261227` → `20261228`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
+`20261225` → `20261226` → `20261227` → `20261228` → `20261229`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
 
 ## 4. Verify after applying
 - Re-run the audit: no FAIL/MISSING/UNEXPECTED; review every WARNING and MANUAL_CHECK; `view storefront_stock` = PASS.

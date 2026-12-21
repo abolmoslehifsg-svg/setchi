@@ -78,7 +78,7 @@ describe("function surface", () => {
     // Public storefront reads that are meant for signed-out visitors. Anything else callable by anon is a finding.
     // my_role/my_is_banned/is_admin & co. only read the CALLER's own row via auth.uid() (NULL for anon) and are needed by RLS policies;
     // search_storefront_products/search_products are the public search.
-    const ALLOW = new Set(["search_products", "search_storefront_products", "my_role", "my_is_banned", "is_admin", "is_not_banned", "owns_seller", "seller_is_approved", "seller_is_listed", "_order_is_paid_state"]);
+    const ALLOW = new Set(["search_products", "search_storefront_products", "my_role", "my_is_banned", "is_admin", "is_not_banned", "owns_seller", "seller_is_approved", "seller_is_listed", "_order_is_paid_state", "cms_get_published"]);
     expect(rows.map((r) => r.proname).filter((n) => !ALLOW.has(n))).toEqual([]);
   });
   it("seller RPC inventory: all exist, authenticated yes, anon no", async () => {

@@ -12,10 +12,11 @@ import {
   getOutfitSeasons,
   seasonLabel,
 } from "@/lib/outfit-meta";
+import { getDemoProductById } from "@/lib/demo-products";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { BUDGET_LABEL_FA, budgetBandOf } from "@/lib/budget";
 import {
   formatPrice,
-  getProductById,
   getOutfitTotalPrice,
 } from "@/data/products";
 import {
@@ -134,7 +135,7 @@ export function OutfitDetail({ id }: { id: string }) {
 
   const lineItems = outfit.items.map((item, idx) => {
     const pid = selectedIds[idx] || item.productId;
-    const product = getProductById(pid);
+    const product = getDemoProductById(pid);
     return { ...item, productId: pid, product, idx };
   });
 
@@ -146,7 +147,7 @@ export function OutfitDetail({ id }: { id: string }) {
   }));
   const summary = summarizeOutfit(rows);
   const activeRow = activeIdx >= 0 ? lineItems[activeIdx] : undefined;
-  const alts = activeRow ? getAlternatives(activeRow.productId, activeRow.role, 6) : [];
+  const alts = activeRow && !isSupabaseConfigured() ? getAlternatives(activeRow.productId, activeRow.role, 6) : [];
   // Only show wardrobe hints when the wardrobe actually has pieces; otherwise stay neutral.
   const wardrobeCounts: Record<number, number> | null = wardrobe.length
     ? Object.fromEntries(lineItems.map((r) => [r.idx, wardrobeMatchCount(r.role, wardrobe)]))

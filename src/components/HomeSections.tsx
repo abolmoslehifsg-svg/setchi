@@ -16,6 +16,7 @@ import {
   SITE_CONTENT_UPDATED_EVENT,
   type SiteContent,
 } from "@/lib/site-content";
+import { getDemoProductById } from "@/lib/demo-products";
 import { loadOutfits, OUTFITS_UPDATED_EVENT } from "@/lib/outfits-storage";
 import type { Outfit } from "@/types";
 
@@ -66,7 +67,7 @@ export function HomeSections() {
         </Reveal>
       </section>
 
-      {carouselLooks.length > 0 && (
+      {carouselLooks.some((o) => o.items.some((i) => getDemoProductById(i.productId))) && (
       <section className="section-alt" aria-labelledby="carousel-title">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
           <Reveal>

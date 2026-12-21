@@ -1,3 +1,8 @@
+# CHANGELOG — V7.2 (catalog audit fixes + CMS foundation)
+- **Catalog:** `CATALOG_AUDIT.md`, read-only `supabase/reconcile/CATALOG_DIAGNOSTIC.sql`; database mode no longer resolves bundled sample ids (`src/lib/demo-products.ts`) so home carousel/outfit page/favorites stop producing `/products/view/?id=p1` links; `SafeImage` branded fallback + URL validation + pre-hydration failure detection; `/seller` now forwards to the dashboard (`src/app/seller/page.tsx`); `supabase/client.ts` delegates to server-safe `supabase/configured.ts`.
+- **CMS foundation:** migration `20261229_cms_foundation.sql` (+down), `src/lib/page-builder/*`, `src/components/page-builder/*`, public route `/p/`, `CMS_ARCHITECTURE.md` (Phases 3–7 not implemented).
+- Tests: +catalog diagnostic, demo-products, SafeImage, /seller, carousel DB-mode, page-builder validation/ops/client/renderer, CMS SQL suite; drift-audit expectations regenerated.
+
 # CHANGELOG — V7.1 (seller security hardening)
 - Migration `20261228_seller_security_hardening.sql` (+ down script): direct-write bypass of seller product validation closed, `external_ref` INSERT protection, image row validation, paid-only seller order visibility (RPCs + RLS), admin approval completeness, explicit EXECUTE grants on RLS helpers.
 - `supabase/reconcile/production_drift_audit.sql` replaced by `PRODUCTION_DRIFT_AUDIT.sql` (17 check categories, 6 statuses, generated expectations via `scripts/gen-drift-expectations.mjs`).

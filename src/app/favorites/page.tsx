@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Image from "@/components/SafeImage";
 import Link from "next/link";
 import { useFavorites } from "@/context/FavoritesContext";
-import { getProductById, formatPrice, productHref } from "@/data/products";
+import { formatPrice, productHref } from "@/data/products";
+import { getDemoProductById } from "@/lib/demo-products";
 import { loadOutfits } from "@/lib/outfits-storage";
 import { outfits as baseOutfits } from "@/data/outfits";
 import { HeartButton } from "@/components/HeartButton";
@@ -46,7 +47,7 @@ export default function FavoritesPage() {
 
     const prods: Product[] = [];
     for (const id of productFavorites) {
-      const p = getProductById(id);
+      const p = getDemoProductById(id);
       if (p) prods.push(p);
     }
     setProductList(prods);

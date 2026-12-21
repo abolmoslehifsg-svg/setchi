@@ -39,21 +39,21 @@ export function ContactMethods() {
 
   return (
     <div className="mt-10 grid gap-4 sm:grid-cols-2">
-      <a href={`mailto:${EMAIL}`} className="group flex min-w-0 items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 transition-colors hover:border-[var(--accent)]/60 hover:bg-[var(--muted)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--muted)] text-[var(--accent)]"><MailIcon /></span>
+      <a href={`mailto:${EMAIL}`} className="group flex min-w-0 items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 transition-colors hover:border-[#B96A45]/60 hover:bg-[var(--muted)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B96A45]">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--muted)] text-[#B96A45]"><MailIcon /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-xs text-[var(--secondary)]">ایمیل</span>
-          <span dir="ltr" className="mt-1 block break-all text-sm font-semibold text-[var(--foreground)] group-hover:text-[var(--accent)]">{EMAIL}</span>
+          <span dir="ltr" className="mt-1 block break-all text-sm font-semibold text-[var(--foreground)] group-hover:text-[#B96A45]">{EMAIL}</span>
           <span className="mt-1 block text-xs text-[var(--secondary)]">برای پیام‌ها و درخواست‌های شما</span>
         </span>
       </a>
 
       <div ref={phoneMenuRef} className="relative rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
         <div className="flex items-center gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--muted)] text-[var(--accent)]"><PhoneIcon /></span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--muted)] text-[#B96A45]"><PhoneIcon /></span>
           <div className="min-w-0 flex-1">
             <span className="block text-xs text-[var(--secondary)]">شماره تماس</span>
-            <button type="button" aria-expanded={phoneMenuOpen} aria-haspopup="menu" onClick={() => setPhoneMenuOpen((open) => !open)} className="mt-1 inline-flex items-center gap-2 text-sm font-semibold text-[var(--foreground)] transition-colors hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
+            <button type="button" aria-expanded={phoneMenuOpen} aria-haspopup="menu" onClick={() => setPhoneMenuOpen((open) => !open)} className="mt-1 inline-flex items-center gap-2 text-sm font-semibold text-[var(--foreground)] transition-colors hover:text-[#B96A45] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B96A45]">
               <span dir="ltr">{PHONE_DISPLAY}</span>
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className={`h-4 w-4 transition-transform ${phoneMenuOpen ? "rotate-180" : ""}`} aria-hidden="true"><path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
@@ -61,8 +61,8 @@ export function ContactMethods() {
           </div>
         </div>
         {phoneMenuOpen && <div role="menu" aria-label="روش‌های ارتباط با شماره تماس" className="absolute right-4 top-[calc(100%+10px)] z-30 w-52 rounded-xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-2xl shadow-black/20">
-          <a role="menuitem" href={`tel:${PHONE_LINK}`} onClick={() => setPhoneMenuOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"><PhoneIcon />تماس تلفنی</a>
-          <a role="menuitem" href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer" onClick={() => setPhoneMenuOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"><TelegramIcon />ارتباط در تلگرام</a>
+          <a role="menuitem" href={`tel:${PHONE_LINK}`} onClick={() => setPhoneMenuOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B96A45]"><PhoneIcon />تماس تلفنی</a>
+          <a role="menuitem" href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer" onClick={() => setPhoneMenuOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B96A45]"><TelegramIcon />ارتباط در تلگرام</a>
         </div>}
       </div>
     </div>

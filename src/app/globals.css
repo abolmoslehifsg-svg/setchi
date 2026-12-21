@@ -23,6 +23,8 @@
   --cta: var(--brand-burnt);
   --cta-foreground: var(--brand-deep);
   --cta-hover: color-mix(in srgb, var(--brand-burnt) 86%, #fff);
+  /* text/icon/focus colour of the warm accent on light surfaces (darker than --cta so it keeps ~4.5:1 contrast) */
+  --cta-ink: color-mix(in srgb, var(--brand-burnt) 80%, var(--brand-charcoal));
 
   --border: var(--brand-neutral);
   --muted: color-mix(in srgb, var(--brand-neutral) 42%, var(--brand-cream));

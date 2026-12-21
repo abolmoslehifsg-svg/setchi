@@ -360,6 +360,8 @@ export default function AdminContentPage() {
             {field("تگ‌لاین پایین", "footerTagline")}
             {field("لینک تلگرام", "telegramUrl", { dir: "ltr" })}
             {field("برچسب تلگرام", "telegramLabel")}
+            {field("ایمیل عمومی (خالی = نمایش داده نشود)", "contactEmail", { dir: "ltr" })}
+            {field("شماره تماس عمومی (خالی = نمایش داده نشود)", "contactPhone", { dir: "ltr" })}
           </>
         )}
 

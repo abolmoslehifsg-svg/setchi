@@ -1,14 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { loadSiteContent } from "@/lib/site-content";
+import { useContactSettings } from "@/lib/use-contact-settings";
 
 export default function SupportPage() {
-  const [tg, setTg] = useState("");
-  useEffect(() => {
-    setTg(loadSiteContent().telegramUrl || "");
-  }, []);
+  const { telegramUrl: tg } = useContactSettings();
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 lg:py-16" dir="rtl">
@@ -23,7 +19,7 @@ export default function SupportPage() {
         )}
         <li>
           <Link href="/contact/" className="text-link">
-            صفحه تماس
+            ارتباط با ما
           </Link>
         </li>
         <li>

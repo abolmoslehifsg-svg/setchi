@@ -52,6 +52,9 @@ export type SiteContent = {
   footerTagline: string;
   telegramUrl: string;
   telegramLabel: string;
+  /** Public contact details shown on /contact, /support, /collaborate. Empty = not shown. See src/lib/contact-settings.ts. */
+  contactEmail: string;
+  contactPhone: string;
 
   colorBackground: string;
   colorForeground: string;
@@ -154,6 +157,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   footerTagline: "ساخته‌شده برای نسل جدید مد مردانه",
   telegramUrl: "https://t.me/tenmanogod",
   telegramLabel: "تلگرام @tenmanogod",
+  // These two values were previously hardcoded in ContactMethods.tsx on the public contact page; kept as the defaults so
+  // the public page does not change. Clear them in /admin/content (or here) to stop publishing them.
+  contactEmail: "setchisupport@gmail.com",
+  contactPhone: "09143692103",
 
   colorBackground: "",
   colorForeground: "",

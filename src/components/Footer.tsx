@@ -70,7 +70,8 @@ export function Footer() {
     ? footerNav
     : [{ href: "/about/", label: "درباره" }];
 
-  // Keep the contact page as its own prominent footer item, not inside the site menu.
+  // Intentional: /contact always has its own prominent link in the last column (below), so it is removed from the CMS-managed
+  // "سایت" menu to avoid a duplicate. Every other CMS menu item is shown unchanged.
   const siteLinks = configuredSiteLinks.filter(
     (item) => item.href.replace(/\/+$/, "") !== "/contact"
   );
@@ -120,7 +121,7 @@ export function Footer() {
           <div>
             <Link
               href="/contact/"
-              className="inline-flex text-lg font-semibold text-white/90 transition-colors hover:text-[#D58A5B]"
+              className="inline-flex text-lg font-semibold text-white/90 transition-colors hover:text-[var(--cta-hover)]"
             >
               ارتباط با ما
             </Link>

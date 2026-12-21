@@ -1,14 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { loadSiteContent } from "@/lib/site-content";
+import { useContactSettings } from "@/lib/use-contact-settings";
 
 export default function CollaboratePage() {
-  const [tg, setTg] = useState("");
-  useEffect(() => {
-    setTg(loadSiteContent().telegramUrl || "");
-  }, []);
+  const { telegramUrl: tg } = useContactSettings();
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 lg:py-16" dir="rtl">
@@ -34,7 +30,7 @@ export default function CollaboratePage() {
           </a>
         ) : (
           <Link href="/contact/" className="rounded-full bg-[var(--foreground)] px-6 py-3 text-sm text-[var(--background)]">
-            تماس
+            ارتباط با ما
           </Link>
         )}
         <Link href="/support/" className="rounded-full border border-[var(--border)] px-6 py-3 text-sm">

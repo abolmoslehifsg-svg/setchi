@@ -70,7 +70,7 @@ export function Footer() {
     ? footerNav
     : [
         { href: "/about/", label: "درباره" },
-        { href: "/contact/", label: "تماس" },
+        { href: "/contact/", label: "ارتباط با ما" },
       ];
 
   return (

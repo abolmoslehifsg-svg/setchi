@@ -9,6 +9,7 @@ Status of this document: prepared offline. The authoring environment could NOT r
 | `20261226_style_advisor_profiles.sql` | new table `style_profiles` (owner-only RLS) + private bucket `style-photos` | additive |
 | `20261228_seller_security_hardening.sql` (V7.1) | stricter `products_guard_seller_changes` / `images_guard_seller_changes`; helper `_order_is_paid_state`; seller order policies and RPCs limited to paid-ever states; `admin_review_product` completeness check; explicit grants on RLS helpers | additive, no rows touched. Sellers will no longer see unpaid/cancelled orders. Rollback: `supabase/migrations_down/20261228_seller_security_hardening.down.sql` (re-opens the vulnerabilities; data unchanged). |
 | `20261229_cms_foundation.sql` (V7.2) | new tables `cms_pages`, `cms_page_revisions`, `cms_audit_log` + admin-only RPCs + public `cms_get_published`. Additive, no existing table touched. Down script **drops all CMS data**. | none for existing data |
+| `20261230_cms_site_settings.sql` (V7.3) | adds `cms_validate_site_settings`, replaces `cms_validate_content` (adds a settings check) and adds admin-only `cms_publish_site_settings`; stores the shared site content in the existing CMS tables. Requires `20261229`. Additive, re-runnable. Down script keeps published data. | none for existing data |
 | `20261227_seller_system.sql` | `products.review_note`; seller RPCs; guard triggers; `products_seller_update` policy restricted to non-active statuses; seller Storage policies on `product-images` under `sellers/<own seller id>/` | additive; replaces one policy. Down script: `supabase/migrations_down/20261227_seller_system.down.sql` |
 
 `20261223_admin_products.applied-live.sql` is only a marker (the live migration was applied via MCP); the replayable file is `20261223_admin_products.sql`. Do not run the marker.
@@ -19,7 +20,7 @@ Status of this document: prepared offline. The authoring environment could NOT r
 3. Prefer a Supabase **branch / staging project** to rehearse steps 3–4 first.
 
 ## 3. Apply (only after approval), in order, one file at a time in the SQL editor
-`20261225` → `20261226` → `20261227` → `20261228` → `20261229`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
+`20261225` → `20261226` → `20261227` → `20261228` → `20261229` → `20261230`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
 
 ## 4. Verify after applying
 - Re-run the audit: no FAIL/MISSING/UNEXPECTED; review every WARNING and MANUAL_CHECK; `view storefront_stock` = PASS.
@@ -28,7 +29,8 @@ Status of this document: prepared offline. The authoring environment could NOT r
 - Local equivalent already automated: `supabase/tests/production-sequence.test.ts`, `seller-system.test.ts`.
 
 ## 5. Cloudflare Pages
-- Production branch: `main`. Build command: `npm run build`. Output directory: `out`. Node 22.
+- Production branch: `main`. Output directory: `out`. Node 22.
+- Build command (v7.3): **`npm run build:production`** (fails if Supabase is missing/invalid or the bundle is local-only). Full checklist: `docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md`.
 - Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon/public key only; never `service_role`). **Leave `NEXT_PUBLIC_BASE_PATH` empty** — `/setchi` is only for the GitHub Pages workflow (`.github/workflows/deploy.yml`). A root-domain build was verified locally (`verify-export` OK, no `/setchi/` in `index.html`).
 - After a deploy, compare the live site with the latest commit by hand (this was not checked).
 
@@ -42,3 +44,6 @@ Stray files exist on GitHub `main` only: `src/components/Header.tsx.orig`, `src/
 **Rollback limits:** `20261228` down script restores the v7 functions/policies only; it does not undo data written meanwhile and re-opens the fixed holes. Earlier migrations have no data rollback; the backup is the only real rollback for data.
 **Audit maintenance:** if a migration changes a function/policy/grant, run `node scripts/gen-drift-expectations.mjs` to regenerate the expected blocks in `PRODUCTION_DRIFT_AUDIT.sql` (`--check` runs in tests). Expression hashes assume PG 17; other majors degrade to MANUAL_CHECK.
 **Not verified:** nothing in this document was executed against production Supabase or Cloudflare.
+
+## 8. V7.3 additions
+**GitHub Actions now requires Supabase:** repository variable `NEXT_PUBLIC_SUPABASE_URL` and repository secret `NEXT_PUBLIC_SUPABASE_ANON_KEY` must exist or the workflow fails before building (no more silent local-only deploys). **Content:** after applying `20261230`, sign in as an admin, open `/admin/content/`, review the form (the default phone number is now empty), press «انتشار برای همه»; verify from another browser. Until the first publish the public site shows the code defaults. Rollback: `migrations_down/20261230_cms_site_settings.down.sql` (published settings rows are kept).

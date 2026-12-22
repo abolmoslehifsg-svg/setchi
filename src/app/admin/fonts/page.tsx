@@ -10,8 +10,13 @@ import {
 } from "@/lib/fonts";
 import {
   DEFAULT_SITE_CONTENT,
+  ensureSharedSiteContentLoaded,
+  getSharedContentState,
+  isSharedContentMode,
   loadSiteContent,
+  publishSiteContent,
   saveSiteContent,
+  SITE_CONTENT_UPDATED_EVENT,
   type SiteContent,
 } from "@/lib/site-content";
 
@@ -29,6 +34,9 @@ export default function AdminFontsPage() {
 
   useEffect(() => {
     refresh();
+    ensureSharedSiteContentLoaded();
+    window.addEventListener(SITE_CONTENT_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(SITE_CONTENT_UPDATED_EVENT, refresh);
   }, []);
 
   const flash = (t: string) => {
@@ -36,10 +44,20 @@ export default function AdminFontsPage() {
     setTimeout(() => setMsg(""), 2200);
   };
 
-  const save = (next: SiteContent) => {
-    setC(next);
-    saveSiteContent(next);
-    flash("ذخیره شد");
+  const save = async (next: SiteContent) => {
+    if (!isSharedContentMode()) {
+      setC(next);
+      saveSiteContent(next);
+      flash("ذخیره شد (فقط همین مرورگر — حالت محلی بدون Supabase)");
+      return;
+    }
+    const st = getSharedContentState().status;
+    if (st !== "ready" && st !== "empty") {
+      flash("محتوای منتشرشده از سرور خوانده نشده؛ انتشار انجام نشد.");
+      return;
+    }
+    const r = await publishSiteContent(next);
+    flash(r.ok ? `برای همهٔ بازدیدکنندگان منتشر شد (نسخه ${r.data.revision_number})` : `منتشر نشد: ${r.error.message}`);
   };
 
   return (

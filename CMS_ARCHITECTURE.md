@@ -48,3 +48,6 @@ Apply `20261229` through staging (see PRODUCTION_SYNC.md). Create pages with `se
 
 ## 6. Recommended next phases
 3 editor shell (structure panel + properties panel generated from `SECTION_DEFS` + preview using `PageRenderer` + device frames) → 5 autosave/publish/history UI → 4 media + SEO → home/about integration through registry-backed wrappers → 6 AI patches → 7 E2E (needs Playwright).
+
+## 7. v7.3 addendum — shared site settings (canonical public content)
+The home-page texts, footer, **contact details** and theme are now stored in this CMS: the published revision of the page `site-settings` (`content.settings`), written only by `cms_publish_site_settings` (admin-only, atomic, validated in SQL, optimistic concurrency, one immutable revision per publish) and read publicly through `cms_get_published('site-settings')`. `src/lib/site-content.ts` keeps its API but is backed by this shared source whenever Supabase is configured (always, in production builds); `localStorage` remains only for an unsubmitted editor draft and for the documented local-only dev mode. Details, limits and tests: `docs/V7.3_PRODUCTION_INTEGRATION_AUDIT.md`. Still **not** done: editor UI for page-builder pages, media library, server-side drafts for settings, retiring the legacy localStorage CMS.

@@ -36,7 +36,8 @@ exp_migrations(name, records_itself) as (values
   ('20261226_style_advisor_profiles', true),
   ('20261227_seller_system', true),
   ('20261228_seller_security_hardening', true),
-  ('20261229_cms_foundation', true)),
+  ('20261229_cms_foundation', true),
+  ('20261230_cms_site_settings', true)),
 -- @@END migrations
 -- @@BEGIN tables
 exp_tables(tbl) as (values
@@ -353,11 +354,13 @@ exp_functions(name, args, secdef, pinned, anon_x, auth_x, public_x) as (values
   ('cms_create_page', 'p_slug text, p_title text, p_content jsonb', true, true, false, true, false),
   ('cms_get_published', 'p_slug text', true, true, true, true, false),
   ('cms_publish', 'p_page_id uuid, p_expected_version integer', true, true, false, true, false),
+  ('cms_publish_site_settings', 'p_settings jsonb, p_expected_revision integer', true, true, false, true, false),
   ('cms_restore_revision', 'p_page_id uuid, p_revision_id uuid, p_publish boolean', true, true, false, true, false),
   ('cms_revisions_guard', '', false, true, false, false, false),
   ('cms_save_draft', 'p_page_id uuid, p_content jsonb, p_expected_version integer', true, true, false, true, false),
   ('cms_update_page_meta', 'p_page_id uuid, p_title text, p_seo_title text, p_seo_description text, p_og_image text', true, true, false, true, false),
   ('cms_validate_content', 'p jsonb', false, true, true, true, false),
+  ('cms_validate_site_settings', 'p jsonb', false, true, true, true, false),
   ('confirm_order_paid', 'p_order_id uuid, p_gateway text, p_gateway_ref text, p_amount bigint', true, true, false, false, false),
   ('create_order', 'p_address jsonb, p_items jsonb, p_note text, p_idempotency_key text', true, true, false, true, false),
   ('expire_pending_orders', '', true, true, false, true, false),

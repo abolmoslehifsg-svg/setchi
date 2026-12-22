@@ -1,3 +1,18 @@
+# CHANGELOG — v7.3 (production integration)
+- **CI:** `deploy.yml` hard-requires Supabase (`check-public-env.mjs --require`, literal `REQUIRE_SUPABASE: "true"`) before the build and verifies the export afterwards (`scripts/check-build-supabase.mjs`, new); `package.json` `build:production` chains the same guards (for Cloudflare). Values are never printed.
+- **Shared CMS:** migration `20261230_cms_site_settings.sql` (+down) — server-side validation + admin-only atomic publish of site settings into the existing `cms_pages`/`cms_page_revisions` (page `site-settings`). `src/lib/shared-site-content.ts` (new), `site-content.ts` now backed by the shared source (localStorage only in local-only dev mode / unsubmitted draft). `/admin/content` and `/admin/fonts` publish via the RPC with real success/failure reporting.
+- **Contact:** default `contactPhone` is now empty (published only when an admin configures it); all contact surfaces read the shared source.
+- **Tests:** +74 (cms-site-settings 31, shared-site-content 12, site-content.shared 7, contact-shared 3, admin content shared 5, ci-production 15); contact tests configure a phone explicitly; `cms-foundation` anon-function list gained `cms_validate_site_settings`.
+- **Docs:** `docs/V7.3_PRODUCTION_INTEGRATION_AUDIT.md`, `docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md`, `PRODUCTION_SYNC.md`, `CMS_ARCHITECTURE.md` updated.
+- Nothing was verified against production Supabase/Cloudflare.
+
+# CHANGELOG — v7.2 refinement (controlled patch)
+- **Contact centralised:** new `src/lib/contact-settings.ts` + `use-contact-settings.ts`; `contactEmail`/`contactPhone` added to site-content (Telegram fields reused); `ContactMethods`, `/support`, `/collaborate` read the same validated settings; two fields added to `/admin/content`. Defaults keep the previously public values. Limitation: site-content is browser-local (see `docs/V7.2_REFINEMENT_AUDIT.md`).
+- **Tokens:** `--cta-ink` added; hardcoded `#B96A45`/`#D58A5B` removed from `ContactMethods` and `Footer` (Footer hover uses existing `--cta-hover`).
+- **Naming:** «ارتباط با ما» used consistently (contact, footer, support, collaborate). Footer `/contact` de-duplication documented and tested.
+- **Tests:** +`ContactMethods.test.tsx`, `contact-settings.test.ts`, `Footer.contact.test.tsx`, `contact-pages.test.tsx`.
+- **Docs:** `docs/V7.2_REFINEMENT_AUDIT.md` (CMS source of truth, catalog-diagnostic review, security review, production checklist).
+
 # CHANGELOG — V7.2 (catalog audit fixes + CMS foundation)
 - **Catalog:** `CATALOG_AUDIT.md`, read-only `supabase/reconcile/CATALOG_DIAGNOSTIC.sql`; database mode no longer resolves bundled sample ids (`src/lib/demo-products.ts`) so home carousel/outfit page/favorites stop producing `/products/view/?id=p1` links; `SafeImage` branded fallback + URL validation + pre-hydration failure detection; `/seller` now forwards to the dashboard (`src/app/seller/page.tsx`); `supabase/client.ts` delegates to server-safe `supabase/configured.ts`.
 - **CMS foundation:** migration `20261229_cms_foundation.sql` (+down), `src/lib/page-builder/*`, `src/components/page-builder/*`, public route `/p/`, `CMS_ARCHITECTURE.md` (Phases 3–7 not implemented).

@@ -228,7 +228,7 @@ describe("function surface", () => {
   it("anon can only execute the public read and the pure validators", async () => {
     const rows = await svc<{ proname: string }>(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname like '%cms%' and has_function_privilege('anon', p.oid, 'execute') order by 1`);
-    expect(rows.map((r) => r.proname)).toEqual(["cms_allowed_section_types", "cms_get_published", "cms_validate_content"]);
+    expect(rows.map((r) => r.proname)).toEqual(["cms_allowed_section_types", "cms_get_published", "cms_validate_content", "cms_validate_site_settings"]);
   });
   it("the rollback script removes everything and the migration can be re-applied", async () => {
     const { readFileSync } = await import("node:fs");

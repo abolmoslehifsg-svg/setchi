@@ -12,7 +12,9 @@ let host: HTMLDivElement;
 beforeEach(() => { localStorage.clear(); host = document.createElement("div"); document.body.appendChild(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; localStorage.clear(); });
 
-const save = (over: Partial<SiteContent>) => localStorage.setItem(SITE_CONTENT_KEY, JSON.stringify({ ...DEFAULT_SITE_CONTENT, ...over }));
+// v7.3: the shipped default phone is EMPTY (a number is only public once an admin configures it), so tests configure one explicitly.
+const PHONE = "09143692103";
+const save = (over: Partial<SiteContent>) => localStorage.setItem(SITE_CONTENT_KEY, JSON.stringify({ ...DEFAULT_SITE_CONTENT, contactPhone: PHONE, ...over }));
 async function mount() {
   await act(async () => { root = createRoot(host); root.render(createElement(ContactMethods)); });
 }
@@ -22,6 +24,13 @@ const items = () => [...host.querySelectorAll<HTMLAnchorElement>("[role=menuitem
 const click = (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
 
 describe("ContactMethods — defaults (CMS fields at their default values)", () => {
+  beforeEach(() => save({}));
+  it("the shipped defaults do not publish a phone number until one is configured", async () => {
+    localStorage.clear();
+    await mount();
+    expect(trigger()).toBeNull();
+    expect(host.textContent).not.toContain(PHONE);
+  });
   it("renders the email card with a mailto link and the phone trigger", async () => {
     await mount();
     const mail = host.querySelector<HTMLAnchorElement>("a[href^='mailto:']")!;

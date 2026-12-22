@@ -2,11 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { compressImage } from "@/lib/image";
+import { readJson, removeKey, writeJson } from "@/lib/storage";
+import { pickSiteSettings, validateSiteSettings } from "@/lib/shared-site-content";
 import {
   DEFAULT_SITE_CONTENT,
+  ensureSharedSiteContentLoaded,
+  getSharedContentState,
+  isSharedContentMode,
   loadSiteContent,
+  publishSiteContent,
+  refreshSharedSiteContent,
   resetSiteContent,
   saveSiteContent,
+  SITE_CONTENT_DRAFT_KEY,
+  SITE_CONTENT_UPDATED_EVENT,
   type HomeCategory,
   type HomeStep,
   type SiteContent,
@@ -27,18 +36,77 @@ export default function AdminContentPage() {
   const [c, setC] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
   const [tab, setTab] = useState<Tab>("hero");
   const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [, bump] = useState(0);
+  const sharedMode = isSharedContentMode();
+  const st = getSharedContentState();
 
   useEffect(() => {
-    setC(loadSiteContent());
+    // Shared mode: start from what is PUBLISHED (server). A browser-local draft (unsubmitted edits) is offered on top of it.
+    const sync = () => {
+      bump((n) => n + 1);
+      if (!dirty) setC(loadSiteContent());
+    };
+    sync();
+    if (sharedMode) {
+      ensureSharedSiteContentLoaded();
+      const draft = readJson<Partial<SiteContent> | null>(SITE_CONTENT_DRAFT_KEY, null);
+      if (draft && typeof draft === "object") {
+        setC({ ...loadSiteContent(), ...draft } as SiteContent);
+        setDirty(true);
+        setRestored(true);
+      }
+    }
+    window.addEventListener(SITE_CONTENT_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(SITE_CONTENT_UPDATED_EVENT, sync);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const flash = (t: string) => {
     setMsg(t);
-    setTimeout(() => setMsg(""), 2200);
+    setTimeout(() => setMsg(""), 4000);
   };
 
   const set = <K extends keyof SiteContent>(key: K, value: SiteContent[K]) =>
-    setC((prev) => ({ ...prev, [key]: value }));
+    setC((prev) => {
+      const next = { ...prev, [key]: value };
+      setDirty(true);
+      if (sharedMode) writeJson(SITE_CONTENT_DRAFT_KEY, next); // unsubmitted draft: this browser only, never public
+      return next;
+    });
+
+  const canPublish = !sharedMode || st.status === "ready" || st.status === "empty";
+
+  const publish = async () => {
+    setErr("");
+    const problems = validateSiteSettings(pickSiteSettings(c));
+    if (problems.length) {
+      setErr(`اصلاح کن و دوباره منتشر کن: ${problems.slice(0, 4).join(" | ")}`);
+      return;
+    }
+    setBusy(true);
+    const r = await publishSiteContent(c);
+    setBusy(false);
+    if (r.ok) {
+      removeKey(SITE_CONTENT_DRAFT_KEY);
+      setDirty(false);
+      setRestored(false);
+      flash(`برای همهٔ بازدیدکنندگان منتشر شد (نسخهٔ ${r.data.revision_number}).`);
+    } else {
+      setErr(`منتشر نشد — هیچ تغییری روی سایت عمومی اعمال نشده است. ${r.error.message}`);
+    }
+  };
+
+  const discardDraft = async () => {
+    removeKey(SITE_CONTENT_DRAFT_KEY);
+    setDirty(false);
+    setRestored(false);
+    await refreshSharedSiteContent();
+    setC(loadSiteContent());
+  };
 
   const upload = async (file: File | null, apply: (dataUrl: string) => void) => {
     if (!file) return;
@@ -85,7 +153,21 @@ export default function AdminContentPage() {
           <p className="mt-1 text-sm text-[var(--secondary)]">
             متن، عکس، دکمه، بخش‌ها، فوتر و رنگ — همه از اینجا.
           </p>
-          {msg && <p className="mt-2 text-sm text-[var(--success)]">{msg}</p>}
+          {msg && <p role="status" className="mt-2 text-sm text-[var(--success)]">{msg}</p>}
+          {err && <p role="alert" className="mt-2 text-sm text-[var(--danger)]">{err}</p>}
+          {sharedMode ? (
+            <p data-testid="shared-status" className="mt-2 text-xs text-[var(--secondary)]">
+              {st.status === "loading" || st.status === "idle" ? "در حال دریافت محتوای منتشرشده از سرور…"
+                : st.status === "ready" ? `محتوای مشترک (Supabase) — نسخهٔ منتشرشده ${st.revision}. «انتشار» برای همهٔ بازدیدکنندگان اعمال می‌شود.`
+                : st.status === "empty" ? "هنوز محتوایی منتشر نشده؛ سایت عمومی پیش‌فرض‌های کد را نشان می‌دهد. با «انتشار» اولین نسخه ثبت می‌شود."
+                : "خواندن محتوا از سرور ممکن نبود؛ انتشار غیرفعال است تا چیزی بازنویسی نشود."}
+              {restored && " · پیش‌نویس ذخیره‌نشدهٔ این مرورگر بازیابی شد (هنوز منتشر نشده)."}
+            </p>
+          ) : (
+            <p data-testid="local-mode" className="mt-2 text-xs text-[var(--warning,#b45309)]">
+              حالت محلی (Supabase پیکربندی نشده): تغییرات فقط در همین مرورگر می‌ماند و برای بازدیدکنندگان منتشر نمی‌شود.
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
           <button
@@ -93,21 +175,35 @@ export default function AdminContentPage() {
             className="rounded-full border border-[var(--border)] px-4 py-2 text-sm"
             onClick={() => {
               if (!confirm("بازگشت به پیش‌فرض؟")) return;
+              if (sharedMode) {
+                setC(DEFAULT_SITE_CONTENT);
+                setDirty(true);
+                writeJson(SITE_CONTENT_DRAFT_KEY, DEFAULT_SITE_CONTENT);
+                flash("پیش‌فرض‌ها در فرم بارگذاری شد — تا «انتشار» نزنی سایت تغییر نمی‌کند.");
+                return;
+              }
               setC(resetSiteContent());
               flash("بازنشانی شد");
             }}
           >
             بازنشانی
           </button>
+          {sharedMode && dirty && (
+            <button type="button" className="rounded-full border border-[var(--border)] px-4 py-2 text-sm" onClick={discardDraft}>
+              دور انداختن پیش‌نویس
+            </button>
+          )}
           <button
             type="button"
-            className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]"
+            className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)] disabled:opacity-50"
+            disabled={busy || !canPublish}
             onClick={() => {
+              if (sharedMode) return void publish();
               saveSiteContent(c);
-              flash("ذخیره شد — در سایت همین مرورگر اعمال می‌شود");
+              flash("ذخیره شد — فقط در همین مرورگر (حالت محلی)");
             }}
           >
-            ذخیره همه
+            {sharedMode ? (busy ? "در حال انتشار…" : "انتشار برای همه") : "ذخیره محلی"}
           </button>
         </div>
       </div>
@@ -148,7 +244,7 @@ export default function AdminContentPage() {
               {field("دکمه دوم — متن", "ctaSecondaryLabel")}
               {field("دکمه دوم — لینک", "ctaSecondaryHref", { dir: "ltr" })}
             </div>
-            <label className="block text-sm">
+            {!sharedMode && <label className="block text-sm">
               <span className="text-xs text-[var(--secondary)]">عکس هیرو</span>
               <input
                 type="file"
@@ -158,12 +254,12 @@ export default function AdminContentPage() {
                   upload(e.target.files?.[0] || null, (d) => set("heroImage", d))
                 }
               />
-            </label>
+            </label>}
             {c.heroImage && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={c.heroImage} alt="" className="mt-2 h-40 rounded-xl object-cover" />
             )}
-            {field("یا آدرس عکس هیرو", "heroImage", { dir: "ltr" })}
+            {field(sharedMode ? "آدرس عکس هیرو (https یا مسیر داخل سایت؛ خالی = تصویر پیش‌فرض)" : "یا آدرس عکس هیرو", "heroImage", { dir: "ltr" })}
             {field("عنوان بخش منتخب", "featuredTitle")}
             {field("زیرعنوان منتخب", "featuredSubtitle")}
             {field("عنوان محبوب", "popularTitle")}
@@ -286,7 +382,7 @@ export default function AdminContentPage() {
                   className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm bg-white"
                   dir="ltr"
                 />
-                <input
+                {!sharedMode && <input
                   type="file"
                   accept="image/*"
                   className="block w-full text-sm"
@@ -297,7 +393,7 @@ export default function AdminContentPage() {
                       set("categories", categories);
                     })
                   }
-                />
+                />}
                 {cat.image && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={cat.image} alt="" className="h-24 rounded-lg object-cover" />
@@ -334,7 +430,7 @@ export default function AdminContentPage() {
             {field("متن", "aboutBody", { multiline: true })}
             {field("متن دکمه", "aboutCtaLabel")}
             {field("لینک دکمه", "aboutCtaHref", { dir: "ltr" })}
-            <label className="block text-sm">
+            {!sharedMode && <label className="block text-sm">
               <span className="text-xs text-[var(--secondary)]">عکس درباره</span>
               <input
                 type="file"
@@ -344,7 +440,7 @@ export default function AdminContentPage() {
                   upload(e.target.files?.[0] || null, (d) => set("aboutImage", d))
                 }
               />
-            </label>
+            </label>}
             {c.aboutImage && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={c.aboutImage} alt="" className="h-40 rounded-xl object-cover" />
@@ -360,6 +456,9 @@ export default function AdminContentPage() {
             {field("تگ‌لاین پایین", "footerTagline")}
             {field("لینک تلگرام", "telegramUrl", { dir: "ltr" })}
             {field("برچسب تلگرام", "telegramLabel")}
+            <p className="text-xs text-[var(--secondary)]">
+              اطلاعات تماس زیر پس از «انتشار» در فوتر و صفحه‌های تماس/پشتیبانی/همکاری برای همه نمایش داده می‌شود؛ فقط اطلاعاتی را وارد کن که می‌خواهی عمومی باشد.
+            </p>
             {field("ایمیل عمومی (خالی = نمایش داده نشود)", "contactEmail", { dir: "ltr" })}
             {field("شماره تماس عمومی (خالی = نمایش داده نشود)", "contactPhone", { dir: "ltr" })}
           </>

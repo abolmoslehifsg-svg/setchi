@@ -20,11 +20,11 @@ describe("normalizers", () => {
 });
 
 describe("resolveContact", () => {
-  it("the shipped defaults resolve to the same public options the contact page used before (email, phone, telegram)", () => {
+  it("the shipped defaults publish the support e-mail and Telegram but NO phone number (a phone is public only once configured)", () => {
     const r = resolveContact(DEFAULT_SITE_CONTENT);
     expect(r.email).toBe("setchisupport@gmail.com");
-    expect(r.phone).toBe("09143692103");
-    expect(r.phoneTel).toBe("+989143692103");
+    expect(r.phone).toBeNull();
+    expect(r.phoneTel).toBeNull();
     expect(r.telegramUrl).toBe("https://t.me/tenmanogod");
     expect(hasAnyContact(r)).toBe(true);
   });

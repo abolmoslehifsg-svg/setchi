@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:production": "node scripts/check-public-env.mjs --require && next build && node scripts/check-build-supabase.mjs out --require",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

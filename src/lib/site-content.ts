@@ -2,6 +2,9 @@
 
 import { applyFonts } from "@/lib/fonts";
 import { emit, readJson, writeJson } from "@/lib/storage";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { fetchSharedSiteContent, publishSharedSiteContent } from "@/lib/shared-site-content";
+import type { CmsResult } from "@/lib/page-builder/client";
 
 export type HomeStep = { num: string; title: string; desc: string };
 export type HomeCategory = {
@@ -157,10 +160,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   footerTagline: "ساخته‌شده برای نسل جدید مد مردانه",
   telegramUrl: "https://t.me/tenmanogod",
   telegramLabel: "تلگرام @tenmanogod",
-  // These two values were previously hardcoded in ContactMethods.tsx on the public contact page; kept as the defaults so
-  // the public page does not change. Clear them in /admin/content (or here) to stop publishing them.
+  // Support e-mail: it was already public on the contact page (kept as the default). The phone number is NOT assumed to be a
+  // business number: it is empty until an admin enters it in /admin/content (published through the shared CMS).
   contactEmail: "setchisupport@gmail.com",
-  contactPhone: "09143692103",
+  contactPhone: "",
 
   colorBackground: "",
   colorForeground: "",
@@ -172,12 +175,24 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
 };
 
 const LEGACY_SITE_CONTENT_KEY = "setchi_site_content_v1";
+/** Unsubmitted editor draft (UI state only; never public). */
+export const SITE_CONTENT_DRAFT_KEY = "setchi_site_content_draft_v1";
 
-export function loadSiteContent(): SiteContent {
-  const parsed = readJson<Partial<SiteContent> | null>(
-    SITE_CONTENT_KEY,
-    readJson<Partial<SiteContent> | null>(LEGACY_SITE_CONTENT_KEY, null)
-  );
+/**
+ * Canonical source of the public site content:
+ *  - Supabase configured (every production build, see scripts/check-public-env.mjs): the PUBLISHED shared settings in the CMS tables.
+ *    Visitors always get the same published content; code defaults apply only until it loads or when nothing is published/readable.
+ *  - Supabase NOT configured (documented local-only development mode): browser localStorage, exactly as before. Never deployed.
+ */
+export type SharedContentStatus = "idle" | "loading" | "ready" | "empty" | "unavailable";
+type SharedState = { status: SharedContentStatus; settings: Partial<SiteContent>; revision: number };
+let shared: SharedState = { status: "idle", settings: {}, revision: 0 };
+let inflight: Promise<SharedState> | null = null;
+
+export const getSharedContentState = (): Readonly<SharedState> => shared;
+export const isSharedContentMode = (): boolean => isSupabaseConfigured();
+
+function mergeContent(parsed: Partial<SiteContent> | null | undefined): SiteContent {
   if (!parsed || typeof parsed !== "object") return DEFAULT_SITE_CONTENT;
   return {
     ...DEFAULT_SITE_CONTENT,
@@ -187,7 +202,58 @@ export function loadSiteContent(): SiteContent {
   };
 }
 
-/** Returns false when the browser storage is full. */
+export function loadSiteContent(): SiteContent {
+  if (isSupabaseConfigured()) return mergeContent(shared.settings);
+  return mergeContent(
+    readJson<Partial<SiteContent> | null>(SITE_CONTENT_KEY, readJson<Partial<SiteContent> | null>(LEGACY_SITE_CONTENT_KEY, null))
+  );
+}
+
+/** (Re)reads the published shared settings. Never throws; on failure the status is "unavailable" and defaults stay in effect. */
+export function refreshSharedSiteContent(): Promise<SharedState> {
+  if (!isSupabaseConfigured()) return Promise.resolve(shared);
+  if (inflight) return inflight;
+  shared = { ...shared, status: "loading" };
+  inflight = (async () => {
+    let next: SharedState;
+    try {
+      const client = getSupabase();
+      const r = client ? await fetchSharedSiteContent(client) : ({ status: "unavailable" } as const);
+      next =
+        r.status === "ok" ? { status: "ready", settings: r.settings, revision: r.revision }
+        : r.status === "empty" ? { status: "empty", settings: {}, revision: 0 }
+        : { status: "unavailable", settings: shared.settings, revision: shared.revision };
+    } catch {
+      next = { status: "unavailable", settings: shared.settings, revision: shared.revision };
+    }
+    shared = next;
+    inflight = null;
+    emit(SITE_CONTENT_UPDATED_EVENT);
+    return next;
+  })();
+  return inflight;
+}
+
+/** Starts the one-time load (idempotent). Called by the global SiteThemeApplier and by pages that need the settings. */
+export function ensureSharedSiteContentLoaded(): void {
+  if (isSupabaseConfigured() && shared.status === "idle") void refreshSharedSiteContent();
+}
+
+/**
+ * Admin: publish to ALL visitors via Supabase. The in-memory state (and so the site) only changes when the database confirmed the
+ * publish; on failure nothing is applied and the error is returned.
+ */
+export async function publishSiteContent(content: SiteContent): Promise<CmsResult<{ revision_number: number }>> {
+  const client = getSupabase();
+  if (!client) return { ok: false, error: { kind: "unknown", message: "Supabase پیکربندی نشده است؛ انتشار ممکن نیست." } };
+  const r = await publishSharedSiteContent(client, content, shared.revision);
+  if (r.ok) {
+    await refreshSharedSiteContent(); // re-read what is really published
+  }
+  return r;
+}
+
+/** LOCAL-ONLY mode (no Supabase). Returns false when the browser storage is full. In shared mode use publishSiteContent. */
 export function saveSiteContent(content: SiteContent): boolean {
   const ok = writeJson(SITE_CONTENT_KEY, content);
   if (ok) emit(SITE_CONTENT_UPDATED_EVENT);

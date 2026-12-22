@@ -1,5 +1,8 @@
 // Validates the NEXT_PUBLIC_SUPABASE_* values BEFORE they are baked into the public bundle.
-// Usage (CI): node scripts/check-public-env.mjs      (set REQUIRE_SUPABASE=true to refuse a build without Supabase)
+// Usage:
+//   node scripts/check-public-env.mjs --require     PRODUCTION: refuse a build without a valid Supabase configuration
+//   node scripts/check-public-env.mjs               local/preview: a missing configuration is only a warning (local-only mode)
+// REQUIRE_SUPABASE=true in the environment is equivalent to --require. Values are NEVER printed, only the variable names.
 import { pathToFileURL } from "node:url";
 
 function jwtRole(token) {
@@ -22,7 +25,9 @@ export function checkPublicEnv({ url = "", key = "", require = false } = {}) {
 
   if (!url && !key) {
     (require ? errors : warnings).push(
-      "Supabase is not configured: the site is built in local-only mode (no accounts, no marketplace)."
+      require
+        ? "Supabase is REQUIRED for this build but not configured: set NEXT_PUBLIC_SUPABASE_URL (repository variable) and NEXT_PUBLIC_SUPABASE_ANON_KEY (repository secret). A local-only build must never be deployed."
+        : "Supabase is not configured: the site is built in local-only mode (no accounts, no marketplace). Never deploy this build."
     );
     return { ok: errors.length === 0, errors, warnings };
   }
@@ -49,7 +54,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const r = checkPublicEnv({
     url: process.env.NEXT_PUBLIC_SUPABASE_URL,
     key: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    require: process.env.REQUIRE_SUPABASE === "true",
+    require: process.env.REQUIRE_SUPABASE === "true" || process.argv.includes("--require"),
   });
   for (const w of r.warnings) console.log(`::warning::${w}`);
   for (const e of r.errors) console.log(`::error::${e}`);

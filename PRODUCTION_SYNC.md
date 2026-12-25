@@ -10,6 +10,7 @@ Status of this document: prepared offline. The authoring environment could NOT r
 | `20261228_seller_security_hardening.sql` (V7.1) | stricter `products_guard_seller_changes` / `images_guard_seller_changes`; helper `_order_is_paid_state`; seller order policies and RPCs limited to paid-ever states; `admin_review_product` completeness check; explicit grants on RLS helpers | additive, no rows touched. Sellers will no longer see unpaid/cancelled orders. Rollback: `supabase/migrations_down/20261228_seller_security_hardening.down.sql` (re-opens the vulnerabilities; data unchanged). |
 | `20261229_cms_foundation.sql` (V7.2) | new tables `cms_pages`, `cms_page_revisions`, `cms_audit_log` + admin-only RPCs + public `cms_get_published`. Additive, no existing table touched. Down script **drops all CMS data**. | none for existing data |
 | `20261230_cms_site_settings.sql` (V7.3) | adds `cms_validate_site_settings`, replaces `cms_validate_content` (adds a settings check) and adds admin-only `cms_publish_site_settings`; stores the shared site content in the existing CMS tables. Requires `20261229`. Additive, re-runnable. Down script keeps published data. | none for existing data |
+| `20261231_admin_supabase_integration.sql` (V7.4) | adds `admin_audit_log`, `site_visits` + `record_visit`, `admin_dashboard_stats`, `admin_list_sellers`/`admin_set_seller_status`, `admin_list_orders`, `admin_list_team`/`admin_set_user_role`, `site_outfits`, `style_comments`/`style_comment_votes` + `comment_vote_counts`. Requires `20261229`. Additive, re-runnable. **Down script drops the new tables (destroys visits/outfits/comments) — back up first.** | none for existing data |
 | `20261227_seller_system.sql` | `products.review_note`; seller RPCs; guard triggers; `products_seller_update` policy restricted to non-active statuses; seller Storage policies on `product-images` under `sellers/<own seller id>/` | additive; replaces one policy. Down script: `supabase/migrations_down/20261227_seller_system.down.sql` |
 
 `20261223_admin_products.applied-live.sql` is only a marker (the live migration was applied via MCP); the replayable file is `20261223_admin_products.sql`. Do not run the marker.
@@ -20,7 +21,7 @@ Status of this document: prepared offline. The authoring environment could NOT r
 3. Prefer a Supabase **branch / staging project** to rehearse steps 3–4 first.
 
 ## 3. Apply (only after approval), in order, one file at a time in the SQL editor
-`20261225` → `20261226` → `20261227` → `20261228` → `20261229` → `20261230`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
+`20261225` → `20261226` → `20261227` → `20261228` → `20261229` → `20261230` → `20261231`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
 
 ## 4. Verify after applying
 - Re-run the audit: no FAIL/MISSING/UNEXPECTED; review every WARNING and MANUAL_CHECK; `view storefront_stock` = PASS.
@@ -47,3 +48,6 @@ Stray files exist on GitHub `main` only: `src/components/Header.tsx.orig`, `src/
 
 ## 8. V7.3 additions
 **GitHub Actions now requires Supabase:** repository variable `NEXT_PUBLIC_SUPABASE_URL` and repository secret `NEXT_PUBLIC_SUPABASE_ANON_KEY` must exist or the workflow fails before building (no more silent local-only deploys). **Content:** after applying `20261230`, sign in as an admin, open `/admin/content/`, review the form (the default phone number is now empty), press «انتشار برای همه»; verify from another browser. Until the first publish the public site shows the code defaults. Rollback: `migrations_down/20261230_cms_site_settings.down.sql` (published settings rows are kept).
+
+
+**V7.4 (admin integration):** apply `20261231` on staging after a backup, then run the smoke checks in `docs/ADMIN_SUPABASE_INTEGRATION_RESULTS.md`. Production is NOT VERIFIED until that is done.

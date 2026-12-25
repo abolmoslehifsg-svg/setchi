@@ -46,3 +46,5 @@ Baseline: GitHub main 60c2071dec6f3cb8be7a081a1133cbab7f6e37db. Extract over the
 Footer, HomeHero, HomeSections, HowItWorks, Header, ContactMethods, /support, /collaborate are NOT edited but now receive shared content through `loadSiteContent()`. Default `contactPhone` changed to empty (behaviour change).
 
 No unrelated modifications.
+
+## v7.4 (admin Supabase integration) — see docs/ADMIN_SUPABASE_INTEGRATION_RESULTS.md

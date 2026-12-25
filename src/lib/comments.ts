@@ -19,6 +19,9 @@ export type StyleComment = {
   createdAt: number;
   /** username -> 1 like / -1 dislike */
   votes: Record<string, CommentVote>;
+  /** Supabase mode only: aggregate counts from the database (the votes map then holds just the signed-in user's own vote). */
+  likes?: number;
+  dislikes?: number;
 };
 
 export const COMMENTS_KEY = "setchi_comments_v1";
@@ -96,6 +99,7 @@ export function getCommentScore(c: StyleComment): {
   dislikes: number;
   score: number;
 } {
+  if (typeof c.likes === "number" && typeof c.dislikes === "number") return { likes: c.likes, dislikes: c.dislikes, score: c.likes - c.dislikes };
   let likes = 0;
   let dislikes = 0;
   for (const v of Object.values(c.votes || {})) {
@@ -219,3 +223,7 @@ export function adminDeleteComments(ids: string[]): number {
   if (removed === 0) return 0;
   return writeAll(list) ? removed : 0;
 }
+
+/** The key under which a signed-in user is known to the comment store: auth user id (Supabase) or demo username (local). */
+export const commentIdentity = (u: { id?: string; username: string; source?: string } | null): string =>
+  !u ? "" : u.source === "supabase" && u.id ? u.id : u.username;

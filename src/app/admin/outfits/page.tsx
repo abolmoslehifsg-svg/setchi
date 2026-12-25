@@ -2,10 +2,17 @@
 
 import { useEffect, useState } from "react";
 import {
+  OUTFITS_UPDATED_EVENT,
+  deleteOutfitRemote,
+  getOutfitsState,
+  importBaseOutfitsRemote,
+  isOutfitsRemote,
   loadOutfits,
   newOutfitId,
+  refreshOutfits,
   removeOutfit,
   resetOutfitsToBase,
+  saveOutfitRemote,
   upsertOutfit,
 } from "@/lib/outfits-storage";
 import { compressImage } from "@/lib/image";
@@ -30,10 +37,22 @@ export default function AdminOutfitsPage() {
   const [msg, setMsg] = useState("");
   const [preview, setPreview] = useState(true);
 
-  const refresh = () => setList(loadOutfits());
+  const remote = isOutfitsRemote();
+  const [dbState, setDbState] = useState(getOutfitsState());
+  const [busy, setBusy] = useState(false);
+
+  const refresh = () => {
+    setList(loadOutfits());
+    setDbState(getOutfitsState());
+  };
 
   useEffect(() => {
     refresh();
+    if (!remote) return;
+    void refreshOutfits();
+    window.addEventListener(OUTFITS_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(OUTFITS_UPDATED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const flash = (t: string) => {
@@ -52,7 +71,7 @@ export default function AdminOutfitsPage() {
     }
   };
 
-  const save = () => {
+  const save = async () => {
     if (!form.titleFa.trim()) {
       flash("عنوان فارسی لازم است");
       return;
@@ -82,7 +101,18 @@ export default function AdminOutfitsPage() {
         .map((s) => s.trim())
         .filter(Boolean),
     };
-    setList(upsertOutfit(outfit));
+    if (remote) {
+      setBusy(true);
+      const r = await saveOutfitRemote(outfit);
+      setBusy(false);
+      if (!r.ok) {
+        flash(r.message);
+        return; // keep the form so nothing is lost
+      }
+      setList(r.outfits);
+    } else {
+      setList(upsertOutfit(outfit));
+    }
     setForm(emptyForm());
     setEditing(false);
     flash(editing ? "ویرایش شد" : "استایل اضافه شد");
@@ -105,6 +135,18 @@ export default function AdminOutfitsPage() {
 
   return (
     <div className="text-right max-w-4xl" dir="rtl">
+      {remote && dbState.status === "error" && (
+        <div role="alert" className="mb-4 rounded-xl border border-[var(--danger)] p-3 text-sm text-[var(--danger)]">
+          {dbState.error}{" "}
+          <button type="button" className="underline" onClick={() => void refreshOutfits()}>
+            تلاش دوباره
+          </button>
+        </div>
+      )}
+      {remote && (dbState.status === "loading" || dbState.status === "idle") && <p className="mb-4 text-sm text-[var(--secondary)]">در حال بارگذاری از دیتابیس…</p>}
+      {remote && dbState.status === "ready" && list.length === 0 && (
+        <p className="mb-4 text-sm text-[var(--secondary)]">هنوز استایلی در دیتابیس ذخیره نشده است. یکی بسازید یا پیش‌فرض‌ها را به دیتابیس اضافه کنید.</p>
+      )}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">استایل‌ها</h1>
@@ -123,13 +165,23 @@ export default function AdminOutfitsPage() {
           <button
             type="button"
             className="rounded-full border border-[var(--border)] px-4 py-2 text-sm"
-            onClick={() => {
+            disabled={busy}
+            onClick={async () => {
+              if (remote) {
+                if (!confirm("استایل‌های پیش‌فرض (که هنوز در دیتابیس نیستند) به دیتابیس اضافه شوند؟ استایل‌های موجود تغییر نمی‌کنند.")) return;
+                setBusy(true);
+                const r = await importBaseOutfitsRemote();
+                setBusy(false);
+                if (!r.ok) return flash(r.message);
+                setList(r.outfits);
+                return flash("استایل‌های پیش‌فرض به دیتابیس اضافه شدند");
+              }
               if (!confirm("بازگشت به استایل‌های پیش‌فرض؟")) return;
               setList(resetOutfitsToBase());
               flash("بازنشانی شد");
             }}
           >
-            بازنشانی
+            {remote ? "افزودن پیش‌فرض‌ها به دیتابیس" : "بازنشانی"}
           </button>
         </div>
       </div>
@@ -189,6 +241,7 @@ export default function AdminOutfitsPage() {
           <div className="flex gap-2 pt-2">
             <button
               type="button"
+              disabled={busy}
               onClick={save}
               className="rounded-full bg-[var(--foreground)] px-5 py-2.5 text-sm text-[var(--background)]"
             >
@@ -265,8 +318,17 @@ export default function AdminOutfitsPage() {
               <button
                 type="button"
                 className="rounded-full border border-[var(--danger)] text-[var(--danger)] px-3 py-1.5 text-xs"
-                onClick={() => {
+                disabled={busy}
+                onClick={async () => {
                   if (!confirm(`حذف «${o.titleFa}»؟`)) return;
+                  if (remote) {
+                    setBusy(true);
+                    const r = await deleteOutfitRemote(o.id);
+                    setBusy(false);
+                    if (!r.ok) return flash(r.message);
+                    setList(r.outfits);
+                    return flash("حذف شد");
+                  }
                   setList(removeOutfit(o.id));
                   flash("حذف شد");
                 }}

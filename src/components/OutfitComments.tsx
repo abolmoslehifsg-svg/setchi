@@ -11,7 +11,10 @@ import {
   listComments,
   setCommentVote,
   type StyleComment,
+  commentIdentity,
 } from "@/lib/comments";
+import { addCommentRemote, deleteCommentRemote, fetchComments, voteRemote } from "@/lib/comments-remote";
+import { authMode } from "@/lib/customer-auth";
 import { useCustomerSession, type CustomerSession as UserSession } from "@/lib/customer-auth";
 
 type Props = {
@@ -26,19 +29,35 @@ export function OutfitComments({ outfitId }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(() => {
-    setComments(listComments("outfit", outfitId));
-  }, [outfitId]);
+  const remote = authMode() === "supabase";
+  const me = commentIdentity(user);
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(remote);
+
+  const refresh = useCallback(async () => {
+    if (!remote) {
+      setComments(listComments("outfit", outfitId));
+      return;
+    }
+    const r = await fetchComments("outfit", outfitId, user?.id ?? null);
+    if (r.ok) {
+      setComments(r.data);
+      setLoadError("");
+    } else setLoadError(r.error);
+    setLoading(false);
+  }, [outfitId, remote, user?.id]);
 
   useEffect(() => {
-    refresh();
-    window.addEventListener(COMMENTS_UPDATED_EVENT, refresh);
-    window.addEventListener("storage", refresh);
+    void refresh();
+    if (remote) return;
+    const onChange = () => void refresh();
+    window.addEventListener(COMMENTS_UPDATED_EVENT, onChange);
+    window.addEventListener("storage", onChange);
     return () => {
-      window.removeEventListener(COMMENTS_UPDATED_EVENT, refresh);
-      window.removeEventListener("storage", refresh);
+      window.removeEventListener(COMMENTS_UPDATED_EVENT, onChange);
+      window.removeEventListener("storage", onChange);
     };
-  }, [refresh]);
+  }, [refresh, remote]);
 
   const roots = useMemo(
     () => comments.filter((c) => !c.parentId),
@@ -48,7 +67,7 @@ export function OutfitComments({ outfitId }: Props) {
   const repliesOf = (id: string) =>
     comments.filter((c) => c.parentId === id);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (!user) {
@@ -56,6 +75,22 @@ export function OutfitComments({ outfitId }: Props) {
       return;
     }
     setBusy(true);
+    if (remote) {
+      const rr = await addCommentRemote({
+        targetType: "outfit",
+        targetId: outfitId,
+        parentId: replyTo?.id || null,
+        userId: user.id || "",
+        authorName: user.displayName || user.username,
+        body,
+      });
+      setBusy(false);
+      if (!rr.ok) return setError(rr.error);
+      setBody("");
+      setReplyTo(null);
+      await refresh();
+      return;
+    }
     const res = addComment({
       targetType: "outfit",
       targetId: outfitId,
@@ -74,17 +109,29 @@ export function OutfitComments({ outfitId }: Props) {
     refresh();
   };
 
-  const vote = (c: StyleComment, v: 1 | -1) => {
+  const vote = async (c: StyleComment, v: 1 | -1) => {
     if (!user) return;
+    if (remote) {
+      const rr = await voteRemote(c.id, user.id || "", v, c.votes?.[me]);
+      setError(rr.ok ? "" : rr.error);
+      await refresh();
+      return;
+    }
     const r = setCommentVote(c.id, user.username, v);
     if (!r.ok) setError(r.error || "ثبت رأی ناموفق بود");
     else setError("");
     refresh();
   };
 
-  const remove = (c: StyleComment) => {
+  const remove = async (c: StyleComment) => {
     if (!user) return;
     if (!confirm("این نظر حذف شود؟")) return;
+    if (remote) {
+      const rr = await deleteCommentRemote(c.id);
+      setError(rr.ok ? "" : rr.error);
+      await refresh();
+      return;
+    }
     const r = deleteComment(c.id, user.username);
     if (!r.ok) setError(r.error || "حذف ناموفق بود");
     else setError("");
@@ -177,6 +224,15 @@ export function OutfitComments({ outfitId }: Props) {
           </p>
         )}
 
+        {remote && loadError && (
+          <p role="alert" className="text-sm text-red-600 text-center py-4">
+            {loadError}{" "}
+            <button type="button" className="underline" onClick={() => void refresh()}>
+              تلاش دوباره
+            </button>
+          </p>
+        )}
+        {remote && loading && !loadError && <p className="text-sm text-[var(--secondary)] text-center py-8">در حال بارگذاری…</p>}
         {roots.map((c) => (
           <CommentItem
             key={c.id}
@@ -215,8 +271,9 @@ function CommentItem({
   nested?: boolean;
 }) {
   const { likes, dislikes } = getCommentScore(comment);
-  const myVote = user ? comment.votes?.[user.username] : undefined;
-  const isOwner = user?.username === comment.authorUsername;
+  const me = commentIdentity(user);
+  const myVote = user ? comment.votes?.[me] : undefined;
+  const isOwner = !!user && me === comment.authorUsername;
 
   return (
     <div

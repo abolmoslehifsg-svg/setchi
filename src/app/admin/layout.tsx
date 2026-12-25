@@ -24,7 +24,10 @@ const GROUPS: MenuGroup[] = [
     items: [
       { href: "/admin/", label: "داشبورد", icon: "⌂" },
       { href: "/admin/products/", label: "محصولات", icon: "▤" },
-      { href: "/admin/review/", label: "بازبینی فروشندگان", icon: "✔" },
+      { href: "/admin/orders/", label: "سفارش‌ها", icon: "☷" },
+      { href: "/admin/sellers/", label: "فروشندگان", icon: "☺" },
+      { href: "/admin/comments/", label: "دیدگاه‌ها (دیتابیس)", icon: "💬" },
+      { href: "/admin/review/", label: "بازبینی محصولات فروشندگان", icon: "✔" },
       { href: "/admin/categories/", label: "دسته‌ها", icon: "▦" },
       { href: "/admin/outfits/", label: "استایل‌ها", icon: "✦" },
       { href: "/admin/pricing/", label: "قیمت و تخفیف", icon: "%" },
@@ -56,6 +59,13 @@ const GROUPS: MenuGroup[] = [
     ],
   },
 ];
+
+/** Supabase mode: the legacy browser-only CMS (/admin/cms/*) is hidden from the menu (the Supabase CMS replaces it). */
+const LEGACY_LOCAL_PREFIX = "/admin/cms/";
+const groupsFor = (supabase: boolean): MenuGroup[] =>
+  supabase
+    ? GROUPS.filter((g) => g.id !== "cms").map((g) => ({ ...g, items: g.items.filter((i) => !i.href.startsWith(LEGACY_LOCAL_PREFIX)) }))
+    : GROUPS;
 
 export default function AdminLayout({
   children,
@@ -177,7 +187,7 @@ export default function AdminLayout({
           </div>
 
           <nav className="flex-1 overflow-y-auto py-2">
-            {GROUPS.map((group) => {
+            {groupsFor(adminAuthMode() === "supabase").map((group) => {
               const isCollapsed = open && collapsed[group.id];
               return (
                 <div key={group.id} className="mb-2">
@@ -236,9 +246,14 @@ export default function AdminLayout({
       <main className="flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">
         <p role="note" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900">
           {adminAuthMode() === "supabase"
-            ? "ورود با Supabase Auth و نقش دیتابیس بررسی شد؛ اما داده‌ها و عملیات صفحه‌های این پنل هنوز در حافظهٔ همین مرورگر نگه‌داری می‌شود (نمایشی) و فقط عملیات سمت دیتابیس با RLS/RPC محافظت می‌شوند."
+            ? "ورود با Supabase Auth و نقش دیتابیس بررسی شد. داشبورد، محصولات، دسته‌ها، قیمت‌ها، فروشندگان، سفارش‌ها، تیم، صفحهٔ خانه/فونت، استایل‌ها و نظرات در دیتابیس ذخیره می‌شوند. «نسخه‌ها و پشتیبان محلی» و صفحه‌های قدیمی /admin/cms/* فقط روی همین مرورگر (نمایشی) کار می‌کنند و به بازدیدکنندگان نمی‌رسند."
             : "حالت نمایشی: ورود و دسترسی ادمین فقط در همین مرورگر بررسی می‌شود و مرز امنیتی واقعی نیست. برای انتشار واقعی، Supabase را تنظیم کن (Supabase Auth + RLS)."}
         </p>
+        {adminAuthMode() === "supabase" && pathname.startsWith(LEGACY_LOCAL_PREFIX) && (
+          <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-2 text-xs text-red-900">
+            این بخش قدیمی است: داده‌هایش فقط در همین مرورگر ذخیره می‌شود و برای هیچ بازدیدکننده‌ای منتشر نمی‌شود. برای محتوای واقعی از «صفحهٔ خانه» و CMS دیتابیس استفاده کن.
+          </p>
+        )}
         {children}
       </main>
     </div>

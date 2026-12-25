@@ -34,6 +34,12 @@
 
 # CHANGELOG — Phase 11 (integrity, recovery and quality overhaul)
 
+## v7.4 — Admin panel Supabase integration
+- Migration `20261231_admin_supabase_integration` (audit log, site_visits, dashboard/sellers/orders/team RPCs, site_outfits, style_comments + votes).
+- Dashboard, sellers, orders, team, outfits, comments now read/write Supabase in Supabase mode; honest loading/error/empty states; no fake success.
+- Legacy `/admin/cms/*` hidden in Supabase mode; finance/logistics placeholders state they are not implemented.
+- Production NOT VERIFIED — see docs/ADMIN_SUPABASE_INTEGRATION_RESULTS.md.
+
 ## Database (new migrations: `20261221_integrity_hardening.sql`, `20261222_search_indexes.sql`; `rls.sql`/`commerce.sql`/`schema.sql` updated)
 - Inventory: seller `DELETE` removed (policies split into insert/update; no delete policy); trigger now covers INSERT/UPDATE/DELETE: refuses deleting rows with reservations (also for the operator), direct API deletes, changing `variant_id`, touching `reserved`, `quantity < reserved`.
 - Public read policies (products/images/variants) require the seller to be **approved** (`seller_is_listed`) — suspended/rejected sellers vanish from direct API reads, the stock view and search; owner/admin still see their rows.

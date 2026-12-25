@@ -48,4 +48,11 @@ describe("admin layout session handling", () => {
     expect(h.refresh.mock.calls.length).toBe(n);
     expect(el.querySelector('[role="note"]')?.textContent).toContain("حالت نمایشی");
   });
+
+  it("Supabase mode hides the legacy browser-only CMS menu and keeps the labelled warning banner", () => {
+    const hrefs = Array.from(el.querySelectorAll("a")).map((a) => a.getAttribute("href") || "");
+    expect(hrefs.some((x) => x.startsWith("/admin/cms/"))).toBe(false);
+    expect(hrefs).toEqual(expect.arrayContaining(["/admin/orders/", "/admin/sellers/", "/admin/comments/"]));
+    expect(el.querySelector('[role="note"]')?.textContent).toContain("نمایشی");
+  });
 });

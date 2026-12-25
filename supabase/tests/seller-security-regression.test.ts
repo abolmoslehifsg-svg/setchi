@@ -215,7 +215,7 @@ describe("F-04 SECURITY DEFINER functions", () => {
   });
   it("anon can execute only the allowlisted read helpers; internal helpers are not callable by API roles", async () => {
     const anon = (await service<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute') order by 1`)).map((r) => r.proname);
-    const ALLOW = new Set(["search_products", "search_storefront_products", "my_role", "my_is_banned", "is_admin", "is_not_banned", "owns_seller", "seller_is_approved", "seller_is_listed", "_order_is_paid_state", "cms_get_published"]);
+    const ALLOW = new Set(["search_products", "search_storefront_products", "my_role", "my_is_banned", "is_admin", "is_not_banned", "owns_seller", "seller_is_approved", "seller_is_listed", "_order_is_paid_state", "cms_get_published", "record_visit", "comment_vote_counts"]);
     expect(anon.filter((n) => !ALLOW.has(n))).toEqual([]);
     const internal = ["_seller_ctx", "_admin_guard", "_release_reservation", "_seller_order_for_caller", "_post_payment_journal", "post_journal", "confirm_order_paid", "reconcile_ledger", "record_payment_attempt", "settle_payment_attempt", "run_expire_pending_orders", "import_sample_catalog", "set_sample_catalog_status", "handle_new_user", "sellers_guard_protected_columns"];
     for (const n of internal) {

@@ -1,3 +1,37 @@
+# TEST_REPORT — v7.5 release (the only current section; older sections below are history)
+
+## Environment
+Linux sandbox, Node 22.23.5 (project requires >= 22.22.2), Vitest 5.1.2, PGlite (WASM PostgreSQL), jsdom. **No access to Supabase, Cloudflare or GitHub Actions.** The exact final-run results are in the "Final run" table below (taken from the run on the extracted release archive).
+
+## What the tests are and are not
+SQL suites run on PGlite with a simulated `auth.uid()` and a FAKE `storage` schema; UI/client suites use mock Supabase clients labelled as mocks. They prove local logic, RLS/grant intent and error handling. They do **not** prove real PostgREST, real JWTs, the real Storage service (signed URLs, wardrobe bucket policies), e-mail delivery, an Edge Function runtime, or any payment provider. **Real-Supabase verification: NOT VERIFIED. Production/Cloudflare verification: NOT VERIFIED. Browser E2E (Playwright): not present/not run. Desktop/mobile visual regression: not run.**
+
+## Skipped tests
+19 tests in `supabase/tests/concurrency.pg.test.ts` are skipped unless a throwaway PostgreSQL server is provided via `SETCHI_PG_PORT` (`MIGRATION_GUIDE.md` §H). They were not run.
+
+## Test-count note
+Removing the obsolete stray copies `src/{sizing,advice}.test.ts` and `src/StyleAdvisorRefined.test.tsx` (byte-identical duplicates of the suites in `src/lib/style-advisor/` and `src/components/style-advisor/`) lowered the count by 25 tests without removing any unique coverage.
+
+## Final run (extracted release archive, Node 22.23.5; synthetic Supabase env values for builds — no real project)
+| Check | Command | Result |
+|---|---|---|
+| Install | `npm ci` | 427 packages; `npm audit`: 0 vulnerabilities |
+| Typecheck | `npm run typecheck` | exit 0 |
+| Lint | `npm run lint` | exit 0 |
+| Tests | `npm test` | **103 files passed, 1 skipped; 1241 tests passed, 19 skipped, 0 failed** |
+| Production build | `npm run build:production` (root base path) | exit 0; `check-build-supabase` OK |
+| Export (root) | `node scripts/verify-export.mjs out ""` | OK |
+| GitHub Pages build | `NEXT_PUBLIC_BASE_PATH=/setchi npm run build` + `verify-export out /setchi` | exit 0 / OK |
+| Drift expectations | `node scripts/gen-drift-expectations.mjs --check` | up to date |
+| Migration sequence / drift audit / commerce SQL | `production-sequence`, `drift-audit`, `commerce-admin` suites | 68 tests passed (PGlite — not real Supabase) |
+| Secrets | grep `service_role\|SUPABASE_SERVICE\|sb_secret_<20+ chars>` in `src` and `out` (non-test); `*.map` files in `out` | 0 matches; 0 source maps |
+| Real Supabase / Cloudflare / GitHub Actions / browser E2E | — | **not run (unavailable)** |
+
+## v7.5 suites
+`supabase/tests/commerce-admin.test.ts` (18: wardrobe isolation/limits/private bucket policies, address guard, refunds, admin order cancel, logistics, finance, payment-moving functions closed to every API role, down/up twice), `supabase/tests/payment-core.test.ts` (12, fake provider only inside the test), `src/lib/wardrobe/remote.test.ts` (5), `src/lib/account-security.test.ts` (3), `src/app/admin/logistics-orders.test.tsx` (3), updated `live-pages.test.tsx` (finance) and `customer-data.test.ts` (address fixtures satisfy the new guard; the guard was not weakened).
+
+---
+# History (v7.1–v7.2 reports; counts are not current)
 # SETCHI V7.1 — Test report
 
 ## Environment

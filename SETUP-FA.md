@@ -1,6 +1,10 @@
 > **فاز ۱۲:** مدیریت محصول ادمین اکنون فقط روی Supabase است. مهاجرت `20261223_admin_products.sql`، ساخت ادمین، Storage و تست دستی: `ADMIN_PRODUCTS.md`.
 
-# راهنمای راه‌اندازی فاز ۲ — SETCHI با Supabase (رایگان)
+# راهنمای راه‌اندازی — SETCHI با Supabase (رایگان)
+
+> وضعیت v7.5: این راهنما برای شروع سریع است. ترتیب دقیق مایگریشن‌ها، تنظیمات Auth (Redirect URLs/SMTP)، Storage و Edge Functionها فقط در `MIGRATION_GUIDE.md` و `docs/PAYMENT_INTEGRATION.md` تعریف شده‌اند. بخش‌های قدیمی‌تر پایین این فایل تاریخچه‌اند؛ اگر با راهنمای مایگریشن تفاوت داشتند، راهنمای مایگریشن معتبر است.
+
+> «پنل ادمین موقت» و «سبد خرید با LocalStorage» در فهرست زیر مربوط به فاز ۲ بودند و دیگر در حالت Supabase صادق نیستند (سبد و ادمین از دیتابیس می‌آیند).
 
 ## چیزهایی که الان اضافه شده:
 
@@ -45,7 +49,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=کلید_anon_تو
 ## قدم ۴: ساخت جداول دیتابیس
 
 1. در Supabase از منوی چپ برو به **SQL Editor**
-2. به ترتیب این فایل‌ها را Run کن: `supabase/schema.sql` ← `supabase/rls.sql` ← `supabase/commerce.sql` ← `supabase/migrations/20261215_schedule_expiry.sql` ← `20261217_catalog_import.sql` ← `20261218_storefront_read_policies.sql` ← `20261219_inventory_stock_view.sql` (ترتیب کامل و حالت ارتقا: `MIGRATION_GUIDE.md`)
+2. فایل‌ها را دقیقاً به ترتیبی که در `MIGRATION_GUIDE.md` (بخش A — دیتابیس تازه) آمده Run کن: `schema.sql` ← `rls.sql` ← `commerce.sql` ← همهٔ فایل‌های `supabase/migrations/` به ترتیب نام (به‌جز `*.applied-live.sql`) تا `20261233`.
 3. جداول ساخته می‌شوند
 
 ---

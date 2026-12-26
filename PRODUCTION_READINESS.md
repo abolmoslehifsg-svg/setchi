@@ -25,7 +25,17 @@ Three evidence levels are used everywhere: **(1) Implemented and locally tested*
 6. Browser end-to-end tests (Playwright) were not run — no real backend or browser infrastructure in the sandbox. Desktop/mobile visual regression was not performed.
 7. Next.js 16 upgrade not done (see below). `npm audit`: 0 vulnerabilities after the `overrides.next.postcss = $postcss` change (Next 15.5.29 pins postcss 8.4.31; the override makes it use the project's 8.5.x; production build + export verification pass). This is build-time tooling; it was not exercised on Cloudflare.
 
+## Release gates before calling v7.5 production-ready (all open)
+1. Staging Supabase: apply the sequence in `MIGRATION_GUIDE.md`, run `PRODUCTION_DRIFT_AUDIT.sql`, configure Auth redirect URLs/SMTP, then the two-customer / two-seller / admin / super-admin smoke test (`docs/ADMIN_SUPABASE_INTEGRATION_RESULTS.md`). Record results → level 2.
+2. Payment: write a provider adapter, set secrets, deploy the Edge Functions, run the sandbox checklist (`docs/PAYMENT_INTEGRATION.md`). Until then **no order can be paid**.
+3. Refund payout and seller settlement workflows (not implemented).
+4. GitHub: repository Variable `NEXT_PUBLIC_SUPABASE_URL` + Secret `NEXT_PUBLIC_SUPABASE_ANON_KEY` (workflow `deploy.yml` → GitHub Pages under `/setchi`). Cloudflare Pages is a separate deployment (`npm run build:production`, empty base path) and has **not** been deployed/verified.
+5. Browser E2E and visual regression (not run).
+
 ---
+
+
+> **HISTORICAL — everything below this line predates v7.5, is kept for traceability only, and may state things that are no longer true (e.g. "no refund workflow", "admin pages are browser-local", "wardrobe is per-browser"). Use the status section above.**
 
 # Phase 12 update — admin products are database-backed in code; verdict remains **NOT RELEASE-READY**
 Reason: the new flows (admin auth by `profiles.role`, RPCs, Storage bucket/policies, storefront read) were verified only on PGlite/PG16/jsdom simulations. Gate: run the manual procedure in `ADMIN_PRODUCTS.md` on staging Supabase and record results.

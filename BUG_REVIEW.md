@@ -25,7 +25,17 @@ Three evidence levels are used everywhere: **(1) Implemented and locally tested*
 6. Browser end-to-end tests (Playwright) were not run — no real backend or browser infrastructure in the sandbox. Desktop/mobile visual regression was not performed.
 7. Next.js 16 upgrade not done (see below). `npm audit`: 0 vulnerabilities after the `overrides.next.postcss = $postcss` change (Next 15.5.29 pins postcss 8.4.31; the override makes it use the project's 8.5.x; production build + export verification pass). This is build-time tooling; it was not exercised on Cloudflare.
 
+## Defects found and fixed during v7.5 (local evidence only)
+- Admin finance/logistics pages were placeholders → replaced with DB-backed pages (tests updated; the old "placeholder is honest" test was replaced, not weakened).
+- New `addresses_guard` trigger rejected a legacy test fixture (1-char city/address) → fixture corrected, trigger unchanged.
+- A raw `<a href="/auth/login/">` in the wardrobe page would ignore the `/setchi` base path (caught by `ci-scripts.test.ts`) → replaced with `next/link`.
+- `npm audit` PostCSS advisories (Next bundles 8.4.31) → `overrides.next.postcss = "$postcss"`; audit 0, build/export OK.
+- Release cleanup removed byte-identical duplicate style-advisor sources/tests and applied patch artifacts.
+
 ---
+
+
+> **HISTORICAL — everything below this line predates v7.5, is kept for traceability only, and may state things that are no longer true (e.g. "no refund workflow", "admin pages are browser-local", "wardrobe is per-browser"). Use the status section above.**
 
 # Phase 12 — findings
 - **Fixed:** admin products lived only in localStorage (invisible to other users, not authorized, not transactional). Replaced by role-checked RPCs; local code path deleted.

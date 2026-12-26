@@ -4,6 +4,7 @@
 - **UI:** real finance and logistics pages, admin order detail + cancel, customer refund request + tracking, saved addresses, wardrobe in Supabase with visible save errors and non-destructive import, forgot/reset password, account settings (password/e-mail).
 - **Security/tooling:** drift audit knows `wardrobe-photos`; `npm audit` 0 via `overrides.next.postcss`.
 - **Tests:** +commerce-admin (18 SQL), payment-core (12), wardrobe remote, account-security, logistics UI; two outdated tests updated (finance placeholder, address fixtures — the new trigger was not weakened).
+- **Release cleanup:** removed `src/modified-files.patch`, `integrate-style-advisor.sh`, `integration-assets/`, `INTEGRATION-STYLE-ADVISOR.md`, `src/INTEGRATION-REFINEMENT.md`, `Header.tsx.orig` and stray duplicate `src/{colors,outfits,sizing}.ts` + duplicate tests (patches were already applied; logo files identical to the tree); added `.env.example`; `MIGRATION_GUIDE.md` is the single migration authority; README/TEST_REPORT/readiness docs rewritten.
 - Nothing was verified against real Supabase or Cloudflare.
 
 # CHANGELOG — v7.3 (production integration)

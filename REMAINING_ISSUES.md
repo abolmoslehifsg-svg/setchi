@@ -27,6 +27,9 @@ Three evidence levels are used everywhere: **(1) Implemented and locally tested*
 
 ---
 
+
+> **HISTORICAL — everything below this line predates v7.5, is kept for traceability only, and may state things that are no longer true (e.g. "no refund workflow", "admin pages are browser-local", "wardrobe is per-browser"). Use the status section above.**
+
 # Update — Phase 12
 **Closed in code (simulated only):** admin product CRUD, variants, stock, images and bulk pricing run through authorized PostgreSQL RPCs; storefront reads the same rows.
 **Still OPEN:** (1) nothing was run against a real Supabase project (PostgREST embed syntax, JWT, Storage service/policies) — follow `ADMIN_PRODUCTS.md` manual procedure; (2) other admin pages (content, finance, logistics, team, CMS, outfits, categories, fonts, stats) are still browser-local; the admin *category* page edits local categories, whereas the product form uses database categories; (3) removed local features (price history, "sell 1", reset); (4) sellers' own product-management UI is unchanged; (5) no payment gateway/refunds; (6) `npm audit`: 2 advisories (PostCSS inside next; fix needs next@16).

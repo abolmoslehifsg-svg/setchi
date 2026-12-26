@@ -1,68 +1,72 @@
-# MIGRATION_GUIDE — Phase 12 additions (read first)
-- New: `supabase/migrations/20261223_admin_products.sql` (admin product RPCs, `product_images.storage_path`, bucket `product-images` + admin-only Storage write policies). Rollback: `supabase/migrations_down/20261223_admin_products.down.sql` (manual).
-- **Order:** `schema.sql` → `rls.sql` → `commerce.sql` → `20261215` … `20261222` → `20261223`. Existing database: run only `20261223` (re-runnable). `app_migrations` must list `20261223_admin_products`.
-- After deploying, promote an admin and follow `ADMIN_PRODUCTS.md` (Storage, Cloudflare env vars, manual test procedure on a real Supabase project).
+# MIGRATION_GUIDE — the single authoritative database sequence (v7.5)
 
-# MIGRATION_GUIDE — Phase 11 additions (read first)
+> This is the only place that defines the migration order. `PRODUCTION_SYNC.md` describes *what each migration changes* and the production runbook; it must not list a different order. Older per-phase notes that used to be here were removed because they contradicted the tested sequence.
 
-**Upgrade database:** re-run `supabase/rls.sql` and `supabase/commerce.sql` FIRST (they hold the new policies, the inventory trigger, the zero-price constraints and `create_order` with `v.price > 0` — the migration `20261221` does not redefine `create_order`), then run migrations in order, ending with:
-- `supabase/migrations/20261221_integrity_hardening.sql` (seller_is_listed, read policies, inventory policies/trigger, price constraints `NOT VALID`, definer search_path, revokes, `app_migrations` locked down). **Run it after 20261218–20261220; never re-run 20261218/19 after it** (they would restore the older policies).
-- `supabase/migrations/20261222_search_indexes.sql` (indexes; optional pg_trgm index inside a guarded block).
-**New database:** `schema.sql` → `rls.sql` → `commerce.sql` → `20261215`, `20261217`, `20261218`, `20261219`, `20261220`, `20261221`, `20261222`.
-`app_migrations` should then also list `20261221_integrity_hardening` and `20261222_search_indexes`.
-Legacy zero-priced variants: find them with `select id from public.product_variants where price <= 0;` — they stay in the table (constraint is `NOT VALID`) but cannot be bought or found; fix the prices, then `alter table public.product_variants validate constraint product_variants_price_positive;`.
+**Never run anything below against production first.** Use a staging project (or Supabase branch) and a backup (PITR or `pg_dump`). Nothing in this repository was ever executed against a real Supabase project; the sequence below is exactly what the automated SQL suites replay on PGlite (`scripts/lib/migrated-db.mjs`), which is a local simulation, not Supabase.
 
+## A. Fresh database (the tested sequence)
+Run each file in the Supabase SQL editor, in this order:
+1. `supabase/schema.sql`
+2. `supabase/rls.sql`
+3. `supabase/commerce.sql`
+4. Every file in `supabase/migrations/` **in filename order**, skipping `20261223_admin_products.applied-live.sql` (a marker, not replayable):
 
-# MIGRATION_GUIDE (current as of Phase 8)
-Never run these against production first. Use a staging project and a backup. Requires Node >= 22.22.2 for the app tooling (`engines`, `.nvmrc`).
+| # | File | Purpose (short) |
+|---|---|---|
+| 1 | `20261212_contract_fixes.sql` | contract fixes |
+| 2 | `20261213_seller_registration.sql` | `register_seller` |
+| 3 | `20261214_money_bigint_orders.sql` | money as bigint (IRR) |
+| 4 | `20261215_schedule_expiry.sql` | order-expiry job (needs `pg_cron`, otherwise only a NOTICE) |
+| 5 | `20261216_idempotency_request_hash.sql` | `orders.request_hash` |
+| 6 | `20261217_catalog_import.sql` | sample-catalog import functions |
+| 7 | `20261218_storefront_read_policies.sql` | storefront read policies |
+| 8 | `20261219_inventory_stock_view.sql` | `storefront_stock` view |
+| 9 | `20261220_search_products.sql` | `search_storefront_products` |
+| 10 | `20261221_integrity_hardening.sql` | integrity/price constraints, definer hardening |
+| 11 | `20261222_search_indexes.sql` | search indexes |
+| 12 | `20261223_admin_products.sql` | admin product RPCs, bucket `product-images` |
+| 13 | `20261224_seed_builtin_categories.sql` | built-in categories |
+| 14 | `20261225_reconcile_admin_and_storefront_security.sql` | security reconciliation |
+| 15 | `20261226_style_advisor_profiles.sql` | `style_profiles`, bucket `style-photos` |
+| 16 | `20261227_seller_system.sql` | seller RPCs/policies |
+| 17 | `20261228_seller_security_hardening.sql` | seller security hardening |
+| 18 | `20261229_cms_foundation.sql` | CMS tables/RPCs |
+| 19 | `20261230_cms_site_settings.sql` | shared site settings publish |
+| 20 | `20261231_admin_supabase_integration.sql` | admin dashboard/sellers/orders/team RPCs, visits, outfits, comments |
+| 21 | `20261232_customer_account_data.sql` | favourite outfits, saved looks, `replace_my_cart` |
+| 22 | `20261233_commerce_admin_wardrobe.sql` | wardrobe (private bucket `wardrobe-photos`), address guard, refunds, order/logistics/finance RPCs |
 
-## Existing database (upgrade) — apply IN THIS ORDER
-1. `supabase/migrations/20261212_contract_fixes.sql`
-2. `supabase/migrations/20261213_seller_registration.sql`
-3. `supabase/migrations/20261214_money_bigint_orders.sql`
-4. `supabase/migrations/20261216_idempotency_request_hash.sql`  ← adds `orders.request_hash`. **Must be applied BEFORE step 6**: the new `create_order` writes/reads that column.
-5. `supabase/rls.sql`
-6. `supabase/commerce.sql` (re-runnable). It DROPS and re-creates `create_order` (the key is now mandatory, so the old `default null` parameters are removed; callers must pass `p_address, p_items, p_note, p_idempotency_key`).
-7. `supabase/migrations/20261215_schedule_expiry.sql` (needs `commerce.sql` first; schedules expiry only if `pg_cron` exists, otherwise prints a NOTICE and schedules nothing).
-8. `supabase/migrations/20261217_catalog_import.sql` (Phase 8; adds `products.external_ref`, `import_sample_catalog`, `set_sample_catalog_status`; needs `commerce.sql` for `is_api_caller`).
-9. `supabase/migrations/20261218_storefront_read_policies.sql` (Phase 8; customers only read ACTIVE variants/inventory of active products; needs `rls.sql` helper functions).
-10. `supabase/migrations/20261219_inventory_stock_view.sql` (Phase 9; creates the view `storefront_stock` (variant_id, product_id, available) and restricts `inventory` to the owning seller/admin; anon loses all table privileges; needs `rls.sql` helpers). **Run it before deploying the Phase 9 front end** — the new catalog client reads stock from the view, not from `inventory`.
-11. `supabase/migrations/20261220_search_products.sql` (Phase 10; `fa_norm()` + RPC `search_storefront_products`, granted to anon/authenticated; already mirrored at the end of `rls.sql`). Needed by `/search/` in database mode.
-All files are re-runnable. Every migration records itself in `app_migrations`: `select name from public.app_migrations order by name;` should list 20261212, 20261213, 20261214, 20261215 (if cron available/attempted), 20261216, 20261217, 20261218, 20261219, 20261220.
+`schema.sql` already contains `orders.request_hash` and `products.external_ref`, so steps 5–6 only add their functions on a fresh database. Verify: `select name from public.app_migrations order by name;` lists every migration that records itself (`20261224` and `20261225` do not write a row; `20261223` is recorded by the replayable file).
 
-## New database
-`supabase/schema.sql` → `supabase/rls.sql` → `supabase/commerce.sql` → `supabase/migrations/20261215_schedule_expiry.sql` → `20261217_catalog_import.sql` → `20261218_storefront_read_policies.sql` → `20261219_inventory_stock_view.sql` → `20261220_search_products.sql`. (`schema.sql` already contains `orders.request_hash` and `products.external_ref`, and `rls.sql` already contains the storefront read policies and the `storefront_stock` view; 20261216 is not needed, and 20261217/18 only add the import functions / re-apply the policies.)
+## B. Existing database (upgrade)
+There is no single "existing database" order, because production state is unknown to this repository. Procedure:
+1. Back up. 2. Run `supabase/reconcile/PRODUCTION_DRIFT_AUDIT.sql` (read-only) and keep the output. 3. Apply only the migrations the audit shows as missing, **one file at a time, in the filename order of the table above**; every migration is re-runnable. 4. If the audit reports missing functions defined in `commerce.sql` (e.g. `seller_set_order_status`, `seller_ship_order`) or policies defined in `rls.sql`, re-run those files first (both are re-runnable; `commerce.sql` drops and re-creates `create_order`, whose idempotency key is mandatory) — and only after `20261216` exists on a pre-`20261216` database. 5. Re-run the audit: no FAIL/MISSING/UNEXPECTED. 6. **Do not re-run `20261218`/`20261219` after `20261221`/`20261225`** (they would restore older policies/views). A database whose history stops at `20261224` needs `20261225`→`20261233`.
+Production is believed (not verified) to be at `20261224`.
 
-## Behaviour changes to know about
-- `create_order`: key mandatory (NULL/blank → `IDEMPOTENCY_KEY_REQUIRED`); same key + different effective payload → `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD` (SQLSTATE P0409); orders created before the migration have no hash and keep the old replay behaviour.
-- `confirm_order_paid` refuses orders past `expires_at` (`order expired`) even before the sweeper ran; the gateway layer records such a payment as attempt status `review` (money received, needs manual refund — there is no refund workflow yet).
-- Orders paid before the ledger existed have no journal: `select * from public.reconcile_ledger();` lists them (service role / SQL editor only), plus any `payment_needs_review` rows.
+## C. Required Supabase configuration (not verifiable from the repository)
+- **Auth → URL Configuration:** Site URL = your public origin; Redirect URLs allow-list must contain `https://<domain>/auth/reset/` and `https://<domain>/account/settings/` (and the `https://<owner>.github.io/setchi/...` equivalents if GitHub Pages is used). Without them password-reset and e-mail-change links fail.
+- **Auth → SMTP:** a real sender (the default mailer is rate-limited).
+- **Storage:** buckets `product-images` (public read, admin/seller write policies), `style-photos` (private), `wardrobe-photos` (private, `<uid>/<uuid>.<jpg|png|webp>`, 5 MB) are created by the migrations; confirm they exist and that no extra policy touches them (the drift audit flags that).
+- **Extensions:** `pgcrypto`; optional `pg_cron` (order expiry), `pg_trgm` (optional search index).
+- **First admin:** sign up in the storefront, then in the SQL editor `update public.profiles set role = 'admin' where id = '<uid>';` (use `'super_admin'` for the person who manages the team in `/admin/team/`; see `ADMIN_PRODUCTS.md`).
+- **Edge Functions (payment boundary):** see `docs/PAYMENT_INTEGRATION.md`. Deploy `payment-initiate` and `payment-callback --no-verify-jwt` only after a provider adapter exists; without one they answer 503 by design.
 
-## Enable the expiry scheduler (Supabase Cron)
-1. Dashboard → Database → Extensions → enable `pg_cron`.
-2. Run `20261215_schedule_expiry.sql`. Check: `select jobname, schedule from cron.job;` shows `setchi-expire-pending-orders`.
-3. Verify: `select * from public.job_runs order by id desc limit 5;` (`ok = true`). Monitor `ok = false` rows and alert on repeated failures — nothing alerts automatically.
+## D. Rollback
+Down scripts live in `supabase/migrations_down/` (manual). They restore functions/policies but do not undo data written meanwhile; some drop tables (`20261229`, `20261231`, `20261232`, `20261233` — see `PRODUCTION_SYNC.md` for what each destroys). The backup is the only real data rollback.
 
-## Payments (NOT configured)
-Server env (never `NEXT_PUBLIC_*`): `PAYMENT_GATEWAY`, `PAYMENT_MERCHANT_ID`, `PAYMENT_CALLBACK_SECRET`. Still to build: initiation endpoint (calls `record_payment_attempt`), HTTPS callback Edge Function wrapping `settlePayment` (the request is only a trigger), a `PaymentStore` over the service-role client (key only in the function's secrets), callback authentication/rate limiting, and a gateway adapter whose `authoritativeFailure` is set only after reading the provider's inquiry API.
+## E. Behaviour to know
+- `create_order`: idempotency key mandatory; same key + different payload → `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD` (P0409).
+- `confirm_order_paid` refuses expired orders; the gateway layer then records the attempt as `review`. An **approved refund is never paid out or marked `refunded` by the app** (no payout workflow); settlements to sellers have no creation/payout workflow.
+- `select * from public.reconcile_ledger();` (service role / SQL editor) lists paid orders without journal and attempts needing review; admins see it in `/admin/finance/`.
 
-## Sample catalog import (Phase 8) — prerequisites and procedure
-The import NEVER creates users, owners or sellers. You need an **existing, approved seller** owned by a real account:
-1. Sign up a real user in the storefront, register a shop (`/seller/register` → `register_seller`), then approve it as an operator: `update public.sellers set status = 'approved' where slug = '<slug>';` (SQL editor).
-2. `select id from public.sellers where slug = '<slug>';`
-3. Open `supabase/seed/sample_catalog.sql` (generated from `src/data/products.ts` with `npm run seed:sample`; `npm run seed:sample:check` fails if it is stale), replace the all-zero seller uuid with that id, choose `'draft'` (hidden) or `'active'` (visible; staging/demo only), and run it in the **SQL editor** (operator role). The function is not executable by `anon`/`authenticated`.
-4. Re-running is safe: products are matched on `(seller_id, external_ref='sample:<id>')`, variants on the deterministic `SMP-…` SKU, inventory rows are only inserted when missing (stock/reservations are never reset). Prices are stored in IRR (toman × 10).
-5. Separation: sample rows carry `external_ref like 'sample:%'` and the tag `sample`. Hide them when real products go live: `select public.set_sample_catalog_status('<seller uuid>', 'inactive');`.
-Verify: `select count(*) from public.product_variants where sku like 'SMP-%';` and `select p.title, v.size, v.color, v.price, i.quantity from public.products p join public.product_variants v on v.product_id=p.id join public.inventory i on i.variant_id=v.id where p.external_ref like 'sample:%' limit 10;`
+## F. Expiry scheduler
+Enable `pg_cron`, run `20261215_schedule_expiry.sql`, check `select jobname, schedule from cron.job;` and `select * from public.job_runs order by id desc limit 5;`. Nothing alerts automatically on failures.
 
-## Frontend env
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon only; **when both are set the storefront runs in database mode: Supabase Auth + database catalog, nothing local is mixed in; when unset it runs the local demo**). These are inlined at build time — rebuild after changing them. Never put the `service_role` key in any `NEXT_PUBLIC_*` variable or in `src/`, optional `NEXT_PUBLIC_BASE_PATH` (default `/setchi`; empty string for root hosting; also used for CMS links).
+## G. Sample catalog (optional, staging/demo only)
+Needs an existing approved seller. Generate/verify `supabase/seed/sample_catalog.sql` with `npm run seed:sample` / `npm run seed:sample:check`, replace the all-zero seller uuid, run it in the SQL editor (operator role). Re-runnable; hide with `select public.set_sample_catalog_status('<seller uuid>', 'inactive');`.
 
-## Tests against a real PostgreSQL
-Only on a THROWAWAY server: `SETCHI_PG_HOST=<socket|host> SETCHI_PG_PORT=<port> SETCHI_PG_USER=<superuser> npx vitest run supabase/tests/concurrency.pg.test.ts` (creates/drops database `setchi_conc`, creates roles anon/authenticated if missing). Without `SETCHI_PG_PORT` those 19 tests are skipped.
+## H. Tests against a real PostgreSQL (throwaway server only)
+`SETCHI_PG_HOST=<host|socket> SETCHI_PG_PORT=<port> SETCHI_PG_USER=<superuser> npx vitest run supabase/tests/concurrency.pg.test.ts` creates/drops database `setchi_conc`. Without `SETCHI_PG_PORT` those 19 tests are skipped (this is the standing "19 skipped").
 
-## Phase 9 — 20261219 notes
-- Additive: `create or replace view`, policy replace, revoke/grant. `create_order` and the reservation functions are untouched (SECURITY DEFINER, they never depended on customer read access to `inventory`).
-- Re-runnable (tested twice on PGlite). Rolling back: re-create the old `inventory_read` policy from `20261218` and drop the view; the old front end then works again.
-- Supabase's database linter may warn about a "security definer view" for `storefront_stock`. This is intentional: the view runs as its owner so customers can read ONLY `available` of purchasable variants; the counters themselves stay unreadable.
-- Legacy-data/pg_cron/fresh-vs-existing staging runs: NOT executed (no Supabase access in this session); only PGlite replay and a throwaway PostgreSQL 16 were used. See `SETUP-FA.md` §Phase 9 for the exact staging runbook.
+## I. Frontend environment
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon/publishable only). When both are set the app runs in database mode; when unset it runs a labelled local demo. Values are inlined at build time — rebuild after changing them. See `.env.example`.

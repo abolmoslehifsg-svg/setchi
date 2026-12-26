@@ -2,7 +2,7 @@
 
 Status of this document: prepared offline. The authoring environment could NOT reach Supabase or Cloudflare (network allowlist), so **nothing here was applied to or verified against production**. Every production step below needs a human with dashboard access.
 
-## 1. What GitHub `main` contains that production (history stops at `20261224`) probably lacks
+## 1. What each migration after `20261224` changes (production is believed, not verified, to stop at `20261224`)
 | Migration | What it does | Data risk |
 |---|---|---|
 | `20261225_reconcile_admin_and_storefront_security.sql` | replaces `admin_save_product`; `storefront_stock` → `security_invoker=true`; recreates policy `inventory_public_storefront_read`; column grants `sellers(id,status)`, `inventory(variant_id,quantity,reserved)` to anon/authenticated | none (no rows touched). Risk: if the storefront can no longer read stock, restore with the previous view definition (kept in `20261221`). |
@@ -22,8 +22,8 @@ Status of this document: prepared offline. The authoring environment could NOT r
 2. Run **`supabase/reconcile/PRODUCTION_DRIFT_AUDIT.sql`** (read-only, one SELECT) in the SQL editor and keep the full result. Rows are sorted FAIL → MISSING → UNEXPECTED → WARNING → MANUAL_CHECK → PASS; the first row (`00 summary`) gives counts. MISSING/FAIL/UNEXPECTED are the drift; MANUAL_CHECK needs a human. Do NOT insert rows into migration-history tables to hide drift.
 3. Prefer a Supabase **branch / staging project** to rehearse steps 3–4 first.
 
-## 3. Apply (only after approval), in order, one file at a time in the SQL editor
-`20261225` → `20261226` → `20261227` → `20261228` → `20261229` → `20261230` → `20261231` → `20261232` → `20261233`. Each is re-runnable. If the audit shows the older migrations (`..1217`–`..1224`) or `commerce.sql` functions (`seller_set_order_status`, `seller_ship_order`) are missing, apply those first — in repo order — after reading them.
+## 3. Apply
+The order is defined **only** in `MIGRATION_GUIDE.md` (§A fresh database, §B existing database). In short for a database whose history stops at `20261224`: `20261225` → … → `20261233`, one file at a time, re-running the drift audit afterwards. Required Supabase Auth redirect URLs, SMTP, Storage and Edge Function steps are in `MIGRATION_GUIDE.md` §C.
 
 ## 4. Verify after applying
 - Re-run the audit: no FAIL/MISSING/UNEXPECTED; review every WARNING and MANUAL_CHECK; `view storefront_stock` = PASS.
@@ -33,12 +33,12 @@ Status of this document: prepared offline. The authoring environment could NOT r
 
 ## 5. Cloudflare Pages
 - Production branch: `main`. Output directory: `out`. Node 22.
-- Build command (v7.3): **`npm run build:production`** (fails if Supabase is missing/invalid or the bundle is local-only). Full checklist: `docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md`.
-- Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon/public key only; never `service_role`). **Leave `NEXT_PUBLIC_BASE_PATH` empty** — `/setchi` is only for the GitHub Pages workflow (`.github/workflows/deploy.yml`). A root-domain build was verified locally (`verify-export` OK, no `/setchi/` in `index.html`).
+- Build command: **`npm run build:production`** (fails if Supabase is missing/invalid or the bundle is local-only). Full checklist: `docs/CLOUDFLARE_DEPLOYMENT_CHECKLIST.md`.
+- Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (anon/public key only; never `service_role`). **Leave `NEXT_PUBLIC_BASE_PATH` empty** — `/setchi` is only for the GitHub Pages workflow (`.github/workflows/deploy.yml`). A root-domain build was verified locally (`verify-export` OK). No Cloudflare deployment was performed or verified.
 - After a deploy, compare the live site with the latest commit by hand (this was not checked).
 
-## 6. Repository housekeeping noticed (not changed)
-Stray files exist on GitHub `main` only: `src/components/Header.tsx.orig`, `src/modified-files.patch`, `integrate-style-advisor.sh`, `integration-assets/`, `src/INTEGRATION-REFINEMENT.md`, `src/colors.ts`, `src/outfits.ts`, `src/sizing*.ts`, `src/advice.test.ts`, `src/StyleAdvisorRefined.test.tsx`. Review and remove deliberately.
+## 6. Repository housekeeping
+Done in the v7.5 release cleanup: the obsolete style-advisor patch/script/stray copies, the logo patch + zip (identical files already in the tree) and `Header.tsx.orig` were removed from the project. **The same files may still exist on GitHub `main`**: delete them there in the release commit (`git rm`), which is what pushing this tree over `main` does when you replace the working tree.
 
 ## 7. V7.1 procedure details
 **Backup:** PITR or a fresh `pg_dump` is mandatory before step 3; record the timestamp. Migrations 25–28 only add/replace objects, but a restore path must exist.

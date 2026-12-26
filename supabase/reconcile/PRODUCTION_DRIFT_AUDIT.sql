@@ -38,7 +38,9 @@ exp_migrations(name, records_itself) as (values
   ('20261228_seller_security_hardening', true),
   ('20261229_cms_foundation', true),
   ('20261230_cms_site_settings', true),
-  ('20261231_admin_supabase_integration', true)),
+  ('20261231_admin_supabase_integration', true),
+  ('20261232_customer_account_data', true),
+  ('20261233_commerce_admin_wardrobe', true)),
 -- @@END migrations
 -- @@BEGIN tables
 exp_tables(tbl) as (values
@@ -77,6 +79,9 @@ exp_tables(tbl) as (values
   ('style_comment_votes'),
   ('style_comments'),
   ('style_profiles'),
+  ('user_outfit_favorites'),
+  ('user_saved_looks'),
+  ('user_wardrobe_state'),
   ('wardrobe_items'),
   ('wishlists')),
 -- @@END tables
@@ -347,6 +352,19 @@ exp_columns(tbl, col, typ) as (values
   ('style_profiles', 'photo_path', 'text'),
   ('style_profiles', 'created_at', 'timestamp with time zone'),
   ('style_profiles', 'updated_at', 'timestamp with time zone'),
+  ('user_outfit_favorites', 'user_id', 'uuid'),
+  ('user_outfit_favorites', 'outfit_id', 'text'),
+  ('user_outfit_favorites', 'created_at', 'timestamp with time zone'),
+  ('user_saved_looks', 'id', 'uuid'),
+  ('user_saved_looks', 'user_id', 'uuid'),
+  ('user_saved_looks', 'outfit_id', 'text'),
+  ('user_saved_looks', 'product_ids', 'text[]'),
+  ('user_saved_looks', 'data', 'jsonb'),
+  ('user_saved_looks', 'created_at', 'timestamp with time zone'),
+  ('user_wardrobe_state', 'user_id', 'uuid'),
+  ('user_wardrobe_state', 'outfits', 'jsonb'),
+  ('user_wardrobe_state', 'prefs', 'jsonb'),
+  ('user_wardrobe_state', 'updated_at', 'timestamp with time zone'),
   ('wardrobe_items', 'id', 'uuid'),
   ('wardrobe_items', 'user_id', 'uuid'),
   ('wardrobe_items', 'image_url', 'text'),
@@ -358,6 +376,7 @@ exp_columns(tbl, col, typ) as (values
   ('wardrobe_items', 'fit', 'text'),
   ('wardrobe_items', 'meta', 'jsonb'),
   ('wardrobe_items', 'created_at', 'timestamp with time zone'),
+  ('wardrobe_items', 'updated_at', 'timestamp with time zone'),
   ('wishlists', 'user_id', 'uuid'),
   ('wishlists', 'product_id', 'uuid'),
   ('wishlists', 'created_at', 'timestamp with time zone')),
@@ -372,18 +391,30 @@ exp_functions(name, args, secdef, pinned, anon_x, auth_x, public_x) as (values
   ('_release_reservation', 'p_order uuid', true, true, false, false, false),
   ('_seller_ctx', '', true, true, false, false, false),
   ('_seller_order_for_caller', 'p_seller_order_id uuid', true, true, false, false, false),
+  ('addresses_guard', '', false, true, false, false, false),
   ('admin_bulk_price', 'p_category_slug text, p_mode text, p_percent numeric', true, true, false, true, false),
+  ('admin_cancel_order', 'p_id uuid', true, true, false, true, false),
+  ('admin_confirm_delivery', 'p_seller_order_id uuid', true, true, false, true, false),
   ('admin_dashboard_stats', '', true, true, false, true, false),
+  ('admin_decide_refund', 'p_id uuid, p_decision text', true, true, false, true, false),
   ('admin_delete_product', 'p_id uuid', true, true, false, true, false),
+  ('admin_finance_summary', '', true, true, false, true, false),
   ('admin_list_orders', 'p_status text, p_limit integer, p_offset integer', true, true, false, true, false),
   ('admin_list_orphan_images', '', true, true, false, true, false),
+  ('admin_list_payment_attempts', 'p_status text', true, true, false, true, false),
+  ('admin_list_refunds', 'p_status text', true, true, false, true, false),
   ('admin_list_sellers', 'p_status text', true, true, false, true, false),
+  ('admin_list_settlements', '', true, true, false, true, false),
+  ('admin_list_shipments', 'p_status text, p_limit integer, p_offset integer', true, true, false, true, false),
   ('admin_list_team', '', true, true, false, true, false),
+  ('admin_order_detail', 'p_id uuid', true, true, false, true, false),
+  ('admin_reconcile', '', true, true, false, true, false),
   ('admin_review_product', 'p_id uuid, p_approve boolean, p_note text', true, true, false, true, false),
   ('admin_save_product', 'p_product jsonb', true, true, false, true, false),
   ('admin_set_product_status', 'p_id uuid, p_status text', true, true, false, true, false),
   ('admin_set_seller_status', 'p_id uuid, p_status text, p_commission numeric', true, true, false, true, false),
   ('admin_set_user_role', 'p_user uuid, p_role text', true, true, false, true, false),
+  ('admin_update_tracking', 'p_seller_order_id uuid, p_carrier text, p_tracking_code text', true, true, false, true, false),
   ('cancel_order', 'p_order_id uuid', true, true, false, true, false),
   ('claim_seller_role', '', true, true, false, true, false),
   ('cms_allowed_section_types', '', false, true, true, true, false),
@@ -413,6 +444,8 @@ exp_functions(name, args, secdef, pinned, anon_x, auth_x, public_x) as (values
   ('is_not_banned', '', true, true, true, true, false),
   ('my_approved_seller_id', '', true, true, false, true, false),
   ('my_is_banned', '', true, true, true, true, false),
+  ('my_order_tracking', 'p_order_id uuid', true, true, false, true, false),
+  ('my_refunds', '', true, true, false, true, false),
   ('my_role', '', true, true, true, true, false),
   ('new_order_code', '', false, false, false, false, false),
   ('normalize_iran_mobile', 'p text', false, false, true, true, true),
@@ -423,6 +456,8 @@ exp_functions(name, args, secdef, pinned, anon_x, auth_x, public_x) as (values
   ('record_payment_attempt', 'p_order_id uuid, p_gateway text, p_gateway_ref text', true, true, false, false, false),
   ('record_visit', 'p_visitor text', true, true, true, true, false),
   ('register_seller', 'p_shop_name text, p_slug text, p_phone text, p_city text, p_description text', true, true, false, true, false),
+  ('replace_my_cart', 'p_items jsonb', false, true, false, true, false),
+  ('request_refund', 'p_order_id uuid, p_amount bigint, p_reason text', true, true, false, true, false),
   ('run_expire_pending_orders', '', true, true, false, false, false),
   ('search_storefront_products', 'p_query text, p_category text, p_color text, p_size text, p_min_price bigint, p_max_price bigint, p_limit integer, p_offset integer', true, true, true, true, false),
   ('seller_dashboard_stats', 'p_low_stock integer', true, true, false, true, false),
@@ -439,10 +474,12 @@ exp_functions(name, args, secdef, pinned, anon_x, auth_x, public_x) as (values
   ('set_sample_catalog_status', 'p_seller_id uuid, p_status product_status', true, true, false, false, false),
   ('settle_payment_attempt', 'p_gateway text, p_gateway_ref text, p_status text', true, true, false, false, false),
   ('style_profiles_touch', '', false, false, true, true, true),
-  ('variants_guard_seller_changes', '', false, true, true, true, true)),
+  ('variants_guard_seller_changes', '', false, true, true, true, true),
+  ('wardrobe_items_limit', '', false, true, false, false, false)),
 -- @@END functions
 -- @@BEGIN triggers
 exp_triggers(tbl, name, timing, events, lvl, fn, enabled) as (values
+  ('addresses', 'addresses_guard', 'BEFORE', 'INSERT or UPDATE', 'ROW', 'addresses_guard', 'O'),
   ('cms_page_revisions', 'cms_revisions_guard_trg', 'BEFORE', 'DELETE or UPDATE', 'ROW', 'cms_revisions_guard', 'O'),
   ('inventory', 'inventory_guard_reserved', 'BEFORE', 'INSERT or DELETE or UPDATE', 'ROW', 'inventory_guard_reserved', 'O'),
   ('ledger_entries', 'ledger_no_truncate', 'BEFORE', 'TRUNCATE', 'STATEMENT', '_ledger_immutable', 'O'),
@@ -451,7 +488,8 @@ exp_triggers(tbl, name, timing, events, lvl, fn, enabled) as (values
   ('product_variants', 'variants_guard_seller_changes', 'BEFORE', 'INSERT or DELETE or UPDATE', 'ROW', 'variants_guard_seller_changes', 'O'),
   ('products', 'products_guard_seller_changes', 'BEFORE', 'INSERT or UPDATE', 'ROW', 'products_guard_seller_changes', 'O'),
   ('sellers', 'sellers_guard_protected_columns', 'BEFORE', 'UPDATE', 'ROW', 'sellers_guard_protected_columns', 'O'),
-  ('style_profiles', 'style_profiles_touch', 'BEFORE', 'UPDATE', 'ROW', 'style_profiles_touch', 'O')),
+  ('style_profiles', 'style_profiles_touch', 'BEFORE', 'UPDATE', 'ROW', 'style_profiles_touch', 'O'),
+  ('wardrobe_items', 'wardrobe_items_limit', 'BEFORE', 'INSERT or UPDATE', 'ROW', 'wardrobe_items_limit', 'O')),
 -- @@END triggers
 -- @@BEGIN rls
 exp_rls(tbl, rls, forced) as (values
@@ -490,6 +528,9 @@ exp_rls(tbl, rls, forced) as (values
   ('style_comment_votes', true, false),
   ('style_comments', true, false),
   ('style_profiles', true, true),
+  ('user_outfit_favorites', true, false),
+  ('user_saved_looks', true, false),
+  ('user_wardrobe_state', true, false),
   ('wardrobe_items', true, false),
   ('wishlists', true, false)),
 -- @@END rls
@@ -548,6 +589,9 @@ exp_policies(tbl, name, cmd, roles, permissive, qual_md5, check_md5) as (values
   ('style_profiles', 'style_profiles_own_insert', 'INSERT', '{authenticated}', 'PERMISSIVE', 'd41d8cd98f00b204e9800998ecf8427e', 'c80a7b55709331dae62d366c366cce9c'),
   ('style_profiles', 'style_profiles_own_select', 'SELECT', '{authenticated}', 'PERMISSIVE', 'c80a7b55709331dae62d366c366cce9c', 'd41d8cd98f00b204e9800998ecf8427e'),
   ('style_profiles', 'style_profiles_own_update', 'UPDATE', '{authenticated}', 'PERMISSIVE', 'c80a7b55709331dae62d366c366cce9c', 'c80a7b55709331dae62d366c366cce9c'),
+  ('user_outfit_favorites', 'outfit_fav_own', 'ALL', '{public}', 'PERMISSIVE', 'c3d04b0ff088d3469e682809f5a05d04', 'c3d04b0ff088d3469e682809f5a05d04'),
+  ('user_saved_looks', 'saved_looks_own', 'ALL', '{public}', 'PERMISSIVE', 'c3d04b0ff088d3469e682809f5a05d04', 'c3d04b0ff088d3469e682809f5a05d04'),
+  ('user_wardrobe_state', 'wardrobe_state_own', 'ALL', '{public}', 'PERMISSIVE', 'c3d04b0ff088d3469e682809f5a05d04', 'c3d04b0ff088d3469e682809f5a05d04'),
   ('wardrobe_items', 'wardrobe_own', 'ALL', '{public}', 'PERMISSIVE', 'c3d04b0ff088d3469e682809f5a05d04', 'c3d04b0ff088d3469e682809f5a05d04'),
   ('wishlists', 'wishlist_own', 'ALL', '{public}', 'PERMISSIVE', 'c3d04b0ff088d3469e682809f5a05d04', 'c3d04b0ff088d3469e682809f5a05d04')),
 -- @@END policies
@@ -616,8 +660,14 @@ exp_indexes(tbl, name, def_md5) as (values
   ('style_comments', 'style_comments_pkey', '98c4cbeffc62d0ad630881e6d5383fb8'),
   ('style_comments', 'style_comments_target_idx', 'ceb8f271f8a6c6e907db54e08866170d'),
   ('style_profiles', 'style_profiles_pkey', 'c4ce17c4672d8c113ada5451bbff8f20'),
+  ('user_outfit_favorites', 'user_outfit_favorites_pkey', 'b079759e5f610c148e4a7425056a62ee'),
+  ('user_saved_looks', 'user_saved_looks_pkey', '53b340edcdb26c2c2c23dda39ec39410'),
+  ('user_saved_looks', 'user_saved_looks_user_id_outfit_id_product_ids_key', 'f10aace322531f0234235b0c22181902'),
+  ('user_saved_looks', 'user_saved_looks_user_idx', '5e1d18fd9ab9b40d381b6d37f7a2cf92'),
+  ('user_wardrobe_state', 'user_wardrobe_state_pkey', 'e17dff42fb7baeada20c2bfe27afd487'),
   ('wardrobe_items', 'idx_wardrobe_user', '71cd3c6ab24347ae496d5ee41905b5d6'),
   ('wardrobe_items', 'wardrobe_items_pkey', '7d35fd88f81e1cbbdfa256581f65992e'),
+  ('wardrobe_items', 'wardrobe_items_user_idx', '7dc5a3fae9d800bae99be2c5304cf89f'),
   ('wishlists', 'wishlists_pkey', 'e4ed085695e00d474f23b70d9ab232c1')),
 -- @@END indexes
 -- @@BEGIN constraints
@@ -723,10 +773,12 @@ exp_constraints(tbl, name, typ, def_md5) as (values
   ('products', 'products_seller_id_fkey', 'f', 'b9003c81eabcc01edf98244a6d4dada2'),
   ('profiles', 'profiles_id_fkey', 'f', '252ab6939fc20a03a1f2d5460bb6342a'),
   ('profiles', 'profiles_pkey', 'p', 'fc8063647bc030cd9b08337bbdb3d950'),
+  ('refunds', 'refunds_amount_positive', 'c', '0f4dec8f5c763a0e741ca447d17b1ccb'),
   ('refunds', 'refunds_order_id_fkey', 'f', 'cc49257926192b91a03641070d295f05'),
   ('refunds', 'refunds_order_item_id_fkey', 'f', 'ed92a1f0606e1e577355e6b6bbe9eefa'),
   ('refunds', 'refunds_pkey', 'p', 'fc8063647bc030cd9b08337bbdb3d950'),
   ('refunds', 'refunds_seller_order_id_fkey', 'f', '0a5c6dd5d3bc430a9a66493208ec5ddc'),
+  ('refunds', 'refunds_status_check', 'c', '8e3b564fba6b4387eab98d86dd90dbcd'),
   ('seller_orders', 'seller_orders_order_id_fkey', 'f', '80e67f9269fc7c0b25e6996b95b83cc7'),
   ('seller_orders', 'seller_orders_order_id_seller_id_key', 'u', '6a5b600f5baebb36514fca11de8445e9'),
   ('seller_orders', 'seller_orders_pkey', 'p', 'fc8063647bc030cd9b08337bbdb3d950'),
@@ -761,7 +813,21 @@ exp_constraints(tbl, name, typ, def_md5) as (values
   ('style_profiles', 'style_profiles_profile_is_object', 'c', 'b331025c18d9eb56a12a0d31265aa5a1'),
   ('style_profiles', 'style_profiles_profile_size', 'c', 'a00b6925c07c6b8404b88b0a352f2399'),
   ('style_profiles', 'style_profiles_user_id_fkey', 'f', '675e50a7cbca17b67e322df6c8221361'),
+  ('user_outfit_favorites', 'user_outfit_favorites_outfit_id_check', 'c', '46c22387eac0c04f2e6af0eb6e1b683f'),
+  ('user_outfit_favorites', 'user_outfit_favorites_pkey', 'p', '6e25ee7cb4d71dcc8ed2af66867bbfc3'),
+  ('user_outfit_favorites', 'user_outfit_favorites_user_id_fkey', 'f', '675e50a7cbca17b67e322df6c8221361'),
+  ('user_saved_looks', 'user_saved_looks_data_check', 'c', '0551883be3aeef0dbef936f066120793'),
+  ('user_saved_looks', 'user_saved_looks_outfit_id_check', 'c', '46c22387eac0c04f2e6af0eb6e1b683f'),
+  ('user_saved_looks', 'user_saved_looks_pkey', 'p', 'fc8063647bc030cd9b08337bbdb3d950'),
+  ('user_saved_looks', 'user_saved_looks_product_ids_check', 'c', 'a0796b2ba71544257fb30d33d999eeb7'),
+  ('user_saved_looks', 'user_saved_looks_user_id_fkey', 'f', '675e50a7cbca17b67e322df6c8221361'),
+  ('user_saved_looks', 'user_saved_looks_user_id_outfit_id_product_ids_key', 'u', 'b3111cb5bdf4ef54fbe83d18621d4596'),
+  ('user_wardrobe_state', 'user_wardrobe_state_outfits_check', 'c', '67f68b6d1cd210e252b9d0c3f1ee524b'),
+  ('user_wardrobe_state', 'user_wardrobe_state_pkey', 'p', '88c0e257dd8c72e54128c3efb6521f24'),
+  ('user_wardrobe_state', 'user_wardrobe_state_prefs_check', 'c', '4aabb7dd0291f2e96246c1fc84bf0a73'),
+  ('user_wardrobe_state', 'user_wardrobe_state_user_id_fkey', 'f', '675e50a7cbca17b67e322df6c8221361'),
   ('wardrobe_items', 'wardrobe_items_pkey', 'p', 'fc8063647bc030cd9b08337bbdb3d950'),
+  ('wardrobe_items', 'wardrobe_items_shape', 'c', '49b2ed8f0682f7f498fb8965f65cf4a7'),
   ('wardrobe_items', 'wardrobe_items_user_id_fkey', 'f', '675e50a7cbca17b67e322df6c8221361'),
   ('wishlists', 'wishlists_pkey', 'p', 'a131c586857c9536d2c401eb0098e56b'),
   ('wishlists', 'wishlists_product_id_fkey', 'f', '3360b8ee396a090467add02e93b0a9e6'),
@@ -770,7 +836,8 @@ exp_constraints(tbl, name, typ, def_md5) as (values
 -- @@BEGIN buckets
 exp_buckets(id, is_public, size_limit, mime) as (values
   ('product-images', true, 2097152::bigint, '{image/jpeg,image/png,image/webp}'),
-  ('style-photos', false, 5242880::bigint, '{image/jpeg,image/png,image/webp}')),
+  ('style-photos', false, 5242880::bigint, '{image/jpeg,image/png,image/webp}'),
+  ('wardrobe-photos', false, 5242880::bigint, '{image/jpeg,image/png,image/webp}')),
 -- @@END buckets
 -- @@BEGIN storage_policies
 exp_storage_policies(name, cmd, roles, qual_md5, check_md5) as (values
@@ -785,7 +852,11 @@ exp_storage_policies(name, cmd, roles, qual_md5, check_md5) as (values
   ('style_photos_own_delete', 'DELETE', '{authenticated}', '440f7031bac88a856e09c26888feba5f', 'd41d8cd98f00b204e9800998ecf8427e'),
   ('style_photos_own_insert', 'INSERT', '{authenticated}', 'd41d8cd98f00b204e9800998ecf8427e', '440f7031bac88a856e09c26888feba5f'),
   ('style_photos_own_select', 'SELECT', '{authenticated}', '440f7031bac88a856e09c26888feba5f', 'd41d8cd98f00b204e9800998ecf8427e'),
-  ('style_photos_own_update', 'UPDATE', '{authenticated}', '440f7031bac88a856e09c26888feba5f', '440f7031bac88a856e09c26888feba5f')),
+  ('style_photos_own_update', 'UPDATE', '{authenticated}', '440f7031bac88a856e09c26888feba5f', '440f7031bac88a856e09c26888feba5f'),
+  ('wardrobe_photos_own_delete', 'DELETE', '{authenticated}', '35e443ad28216149a20809580825abea', 'd41d8cd98f00b204e9800998ecf8427e'),
+  ('wardrobe_photos_own_insert', 'INSERT', '{authenticated}', 'd41d8cd98f00b204e9800998ecf8427e', '35e443ad28216149a20809580825abea'),
+  ('wardrobe_photos_own_select', 'SELECT', '{authenticated}', '35e443ad28216149a20809580825abea', 'd41d8cd98f00b204e9800998ecf8427e'),
+  ('wardrobe_photos_own_update', 'UPDATE', '{authenticated}', '35e443ad28216149a20809580825abea', '35e443ad28216149a20809580825abea')),
 -- @@END storage_policies
 -- @@BEGIN view
 exp_view(name, def_md5, opts) as (values
@@ -865,6 +936,12 @@ exp_table_grants(tbl, grantee, privs) as (values
   ('style_comments', 'authenticated', 'DELETE,INSERT,SELECT'),
   ('style_profiles', 'anon', ''),
   ('style_profiles', 'authenticated', 'DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE'),
+  ('user_outfit_favorites', 'anon', ''),
+  ('user_outfit_favorites', 'authenticated', 'DELETE,INSERT,SELECT'),
+  ('user_saved_looks', 'anon', ''),
+  ('user_saved_looks', 'authenticated', 'DELETE,INSERT,SELECT,UPDATE'),
+  ('user_wardrobe_state', 'anon', ''),
+  ('user_wardrobe_state', 'authenticated', 'INSERT,SELECT,UPDATE'),
   ('wardrobe_items', 'anon', 'DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE'),
   ('wardrobe_items', 'authenticated', 'DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE'),
   ('wishlists', 'anon', 'DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE'),
@@ -956,7 +1033,7 @@ act_spol as (
   select p.policyname::text as name, p.cmd::text as cmd, p.roles::text as roles,
          md5(regexp_replace(lower(coalesce(p.qual, '')), '\s+', '', 'g')) as qual_md5,
          md5(regexp_replace(lower(coalesce(p.with_check, '')), '\s+', '', 'g')) as check_md5,
-         (coalesce(p.qual, '') || coalesce(p.with_check, '')) ~ '(product-images|style-photos)' as ours
+         (coalesce(p.qual, '') || coalesce(p.with_check, '')) ~ '(product-images|style-photos|wardrobe-photos)' as ours
   from pg_policies p where p.schemaname = 'storage' and p.tablename = 'objects'),
 act_view as (
   select c.relname::text as name, md5(regexp_replace(lower(pg_get_viewdef(c.oid)), '\s+', '', 'g')) as def_md5, coalesce(array_to_string(c.reloptions, ','), '') as opts
@@ -1103,7 +1180,7 @@ res(sec, item, status, detail) as (
               when (a.qual_md5, a.check_md5) is distinct from (e.qual_md5, e.check_md5) then 'policy expression differs from the repository' else '' end
   from exp_storage_policies e left join act_spol a on a.name = e.name where e.name is not null
   union all
-  select '09 storage_policies', a.name, 'UNEXPECTED', 'policy touching product-images/style-photos that the repository does not create (' || a.cmd || ' to ' || a.roles || ')'
+  select '09 storage_policies', a.name, 'UNEXPECTED', 'policy touching product-images/style-photos/wardrobe-photos that the repository does not create (' || a.cmd || ' to ' || a.roles || ')'
   from act_spol a where a.ours and not exists (select 1 from exp_storage_policies e where e.name = a.name)
   -- 7. storefront_stock: definition, security_invoker, grants
   union all

@@ -50,8 +50,15 @@ describe("admin pages in Supabase mode (mock client)", () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain("انجام نشد");
     expect(el.textContent).not.toContain("ثبت‌شده در دیتابیس");
   });
-  it("finance placeholder is honest that nothing is implemented", async () => {
+  it("finance shows database figures, nothing invented, and a failing RPC is an error", async () => {
+    const summary = { payments: { verified_count: 3, verified_irr: 90000000, pending_count: 1, failed_count: 0, review_count: 0 }, revenue_irr: 90000000, commission_irr: 9000000, seller_payable_irr: 81000000, refunds: { requested_count: 0, requested_irr: 0, approved_irr: 0, refunded_irr: 0 }, settlements: { requested_irr: 0, paid_irr: 0 }, ledger_issues: 0 };
+    h.handler = async (fn) => ({ data: fn === "admin_finance_summary" ? summary : [], error: null });
     await render(() => createElement(Finance));
-    expect(el.textContent).toContain("پیاده‌سازی نشده");
+    expect(h.calls).toContain("admin_finance_summary");
+    expect(el.textContent).toContain("۹٬۰۰۰٬۰۰۰");
+    act(() => root.unmount()); el.remove();
+    h.handler = async () => ({ data: null, error: { message: "permission denied" } });
+    await render(() => createElement(Finance));
+    expect(el.querySelector('[role="alert"]')).toBeTruthy();
   });
 });

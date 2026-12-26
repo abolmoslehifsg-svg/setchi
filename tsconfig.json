@@ -38,6 +38,8 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "supabase/functions/payment-initiate",
+    "supabase/functions/payment-callback"
   ]
 }

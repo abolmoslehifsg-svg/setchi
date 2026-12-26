@@ -1,3 +1,11 @@
+# CHANGELOG — v7.5 (final completion: commerce, wardrobe, account)
+- **Migration `20261233_commerce_admin_wardrobe.sql` (+down):** wardrobe shape/limit checks, `user_wardrobe_state`, private bucket `wardrobe-photos` with owner-only policies; `addresses_guard`; refund RPCs; admin order detail/cancel, logistics and finance RPCs (all `search_path` pinned, admin-guarded, not executable by anon).
+- **Payment boundary:** `supabase/functions/{payment-initiate,payment-callback,_shared}` — provider interface, idempotent settlement, server-side verify, no adapter registered (503). `docs/PAYMENT_INTEGRATION.md`.
+- **UI:** real finance and logistics pages, admin order detail + cancel, customer refund request + tracking, saved addresses, wardrobe in Supabase with visible save errors and non-destructive import, forgot/reset password, account settings (password/e-mail).
+- **Security/tooling:** drift audit knows `wardrobe-photos`; `npm audit` 0 via `overrides.next.postcss`.
+- **Tests:** +commerce-admin (18 SQL), payment-core (12), wardrobe remote, account-security, logistics UI; two outdated tests updated (finance placeholder, address fixtures — the new trigger was not weakened).
+- Nothing was verified against real Supabase or Cloudflare.
+
 # CHANGELOG — v7.3 (production integration)
 - **CI:** `deploy.yml` hard-requires Supabase (`check-public-env.mjs --require`, literal `REQUIRE_SUPABASE: "true"`) before the build and verifies the export afterwards (`scripts/check-build-supabase.mjs`, new); `package.json` `build:production` chains the same guards (for Cloudflare). Values are never printed.
 - **Shared CMS:** migration `20261230_cms_site_settings.sql` (+down) — server-side validation + admin-only atomic publish of site settings into the existing `cms_pages`/`cms_page_revisions` (page `site-settings`). `src/lib/shared-site-content.ts` (new), `site-content.ts` now backed by the shared source (localStorage only in local-only dev mode / unsubmitted draft). `/admin/content` and `/admin/fonts` publish via the RPC with real success/failure reporting.
@@ -38,6 +46,7 @@
 - Migration `20261231_admin_supabase_integration` (audit log, site_visits, dashboard/sellers/orders/team RPCs, site_outfits, style_comments + votes).
 - Dashboard, sellers, orders, team, outfits, comments now read/write Supabase in Supabase mode; honest loading/error/empty states; no fake success.
 - Legacy `/admin/cms/*` hidden in Supabase mode; finance/logistics placeholders state they are not implemented.
+- Migration `20261232_customer_account_data`: favourites, saved looks, account cart (`replace_my_cart`), order history page.
 - Production NOT VERIFIED — see docs/ADMIN_SUPABASE_INTEGRATION_RESULTS.md.
 
 ## Database (new migrations: `20261221_integrity_hardening.sql`, `20261222_search_indexes.sql`; `rls.sql`/`commerce.sql`/`schema.sql` updated)

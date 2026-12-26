@@ -24,8 +24,11 @@ const h = vi.hoisted(() => {
     stock: {} as Record<string, number>, // storefront_stock.available per variant uuid
     tables: [] as string[],
   };
+  // The signed-in cart is also stored in the account (cart_items / replace_my_cart). This harness is about ordering, so the
+  // account cart is modelled as always empty and kept out of the order-related bookkeeping (tables / rpcCalls) below.
   const from = (table: string) => ({
     select: () => {
+      if (table === "cart_items") return { then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res, rej) };
       s.tables.push(table);
       const q: Record<string, unknown> = {
         eq: () => q,
@@ -57,6 +60,7 @@ const h = vi.hoisted(() => {
     },
     from,
     rpc: async (fn: string, args: Record<string, unknown>) => {
+      if (fn === "replace_my_cart") return { data: 0, error: null };
       s.rpcCalls.push({ fn, args });
       const next = s.rpcReply.shift();
       if (!next) throw new Error("no rpc reply queued");

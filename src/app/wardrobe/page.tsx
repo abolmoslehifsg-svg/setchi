@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useRef, useEffect } from "react";
 import Image from "@/components/SafeImage";
 import { useWardrobe } from "@/context/WardrobeContext";
@@ -183,6 +184,17 @@ export default function WardrobePage() {
         </div>
       </div>
 
+      {w.needsLogin && (
+        <div role="status" className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-4 py-3 text-sm">
+          کمد در حساب کاربری ذخیره می‌شود؛ برای افزودن یا دیدن لباس‌ها <Link href="/auth/login/" className="underline">وارد شو</Link>.
+        </div>
+      )}
+      {w.remote && w.legacyCount > 0 && (
+        <div role="status" className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-4 py-3 text-sm">
+          {w.legacyCount} لباس روی همین مرورگر ذخیره شده که هنوز در حساب تو نیست.
+          <button type="button" className="mr-2 underline" onClick={() => void w.importLegacy().then((r) => setBulkMsg(`${r.imported} مورد به حساب منتقل شد${r.failed ? `، ${r.failed} مورد ناموفق` : ""}. نسخهٔ محلی حذف نشد.`))}>انتقال به حساب</button>
+        </div>
+      )}
       {(bulkMsg || bulkProgress || w.saveError) && (
         <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-4 py-3 text-sm">
           {bulkProgress && (

@@ -31,6 +31,9 @@ import type { WardrobeItem } from "@/lib/wardrobe/types";
 import {
   isLookSaved,
   toggleSaveLook,
+  toggleSaveLookRemote,
+  isLooksRemote,
+  refreshSavedLooks,
   COLLECTIONS_EVENT,
 } from "@/lib/collections";
 import type { Outfit } from "@/types";
@@ -54,6 +57,7 @@ export function OutfitDetail({ id }: { id: string }) {
   const [activeIdx, setActiveIdx] = useState<number>(-1);
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [saved, setSaved] = useState(false);
+  const [saveMsg, setSaveMsg] = useState("");
 
   useEffect(() => {
     const sync = () => {
@@ -84,6 +88,7 @@ export function OutfitDetail({ id }: { id: string }) {
     const check = () =>
       setSaved(isLookSaved(outfit.id, selectedIds.length ? selectedIds : undefined));
     check();
+    if (isLooksRemote()) void refreshSavedLooks();
     window.addEventListener(COLLECTIONS_EVENT, check);
     return () => window.removeEventListener(COLLECTIONS_EVENT, check);
   }, [outfit, selectedIds]);
@@ -153,7 +158,13 @@ export function OutfitDetail({ id }: { id: string }) {
     ? Object.fromEntries(lineItems.map((r) => [r.idx, wardrobeMatchCount(r.role, wardrobe)]))
     : null;
 
-  const onSave = () => {
+  const onSave = async () => {
+    setSaveMsg("");
+    if (isLooksRemote()) {
+      const r = await toggleSaveLookRemote({ outfit, productIds: selectedIds, totalPrice: liveTotal });
+      if (!r.ok) return setSaveMsg(r.error);
+      return setSaved(r.saved);
+    }
     const res = toggleSaveLook({
       outfit,
       productIds: selectedIds,
@@ -295,6 +306,7 @@ export function OutfitDetail({ id }: { id: string }) {
                   ساخت استایل مشابه
                 </Link>
               </div>
+              {saveMsg && <p role="alert" className="mt-2 text-xs text-red-600">{saveMsg}</p>}
             </div>
             {(summary.unavailableCount > 0 || summary.missingCount > 0) && (
               <p className="mt-3 rounded-xl bg-[var(--muted)] p-3 text-xs leading-relaxed" role="status">

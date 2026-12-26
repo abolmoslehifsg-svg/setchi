@@ -1,27 +1,31 @@
-# Admin ↔ Supabase integration — results (v7.4)
+# Admin / customer / commerce ↔ Supabase — results (v7.5)
 
-Status of production: **NOT VERIFIED.** No test here ran against the real Supabase project or Cloudflare. PGlite and mock-client tests are local simulations, not proof that production works.
+Status of production: **NOT VERIFIED.** Nothing here ran against a real Supabase project or Cloudflare. PGlite and mock-client tests are local simulations. Levels: (1) implemented and locally tested, (2) verified against real Supabase, (3) verified in production — only level 1 is claimed below.
 
-## Genuinely connected (verified locally only: PGlite SQL tests + mock-client UI tests)
-| Area | Source of truth | Notes |
+## Database-backed (level 1)
+| Area | Source of truth | Migration |
 |---|---|---|
-| Admin auth | Supabase Auth + `profiles.role` | unchanged; no localStorage proof |
-| Products / categories / bulk price / review | existing tables + RPCs | unchanged |
-| Dashboard | `admin_dashboard_stats()` | products, sellers, orders, revenue (paid states), inventory, visits, recent, top |
-| Visits | `site_visits` via `record_visit()` | anonymous random id, one row/day/visitor, skips /admin |
-| Sellers | `admin_list_sellers`, `admin_set_seller_status` | audited in `admin_audit_log` |
-| Orders | `admin_list_orders` (read-only) | no addresses |
-| Team | `admin_list_team`, `admin_set_user_role` | super_admin only |
-| Outfits | `site_outfits` | empty until admin adds/imports defaults |
-| Comments | `style_comments`, `style_comment_votes`, `comment_vote_counts` | moderation at `/admin/comments/` |
-| CMS / fonts / contact | `cms_publish_site_settings` (v7.3) | |
+| Admin auth, products, categories, pricing, review | Supabase Auth + `profiles.role`, RPCs | ≤ 20261224 |
+| CMS / fonts / contact | `cms_publish_site_settings` | 20261230 |
+| Dashboard, visits, sellers, orders list, team, outfits, comments | `admin_*` RPCs, `site_visits`, `site_outfits`, `style_comments` | 20261231 |
+| Favourites, saved looks, cart, order history | `user_outfit_favorites`, `wishlists`, `user_saved_looks`, `carts`/`cart_items`, `orders` | 20261232 |
+| Wardrobe items + photos + combos/prefs | `wardrobe_items`, private bucket `wardrobe-photos`, `user_wardrobe_state` | 20261233 |
+| Saved addresses | `addresses` (+ `addresses_guard` trigger) | 20261233 |
+| Admin order detail / cancel | `admin_order_detail`, `admin_cancel_order` | 20261233 |
+| Refund requests and decisions | `request_refund`, `my_refunds`, `admin_list_refunds`, `admin_decide_refund` | 20261233 |
+| Logistics | `admin_list_shipments`, `admin_update_tracking`, `admin_confirm_delivery`, `my_order_tracking` | 20261233 |
+| Finance (read-only) | `admin_finance_summary`, `admin_list_payment_attempts`, `admin_list_settlements`, `admin_reconcile` | 20261233 |
+
+Payment-moving functions (`confirm_order_paid`, `record_payment_attempt`, `settle_payment_attempt`, `post_journal`, `reconcile_ledger`) stay **service_role only**; a test proves every API role (anon, authenticated, seller, admin) is refused. Only the Edge Functions (`supabase/functions`) may call them.
+
+## Wardrobe data migration
+Existing browser wardrobe data (IndexedDB/localStorage) is never deleted. When signed in under Supabase mode the wardrobe page offers "انتقال به حساب"; each photo is uploaded to the private bucket and a row inserted; ids that copied successfully are remembered in `setchi_wardrobe_imported_v1` (bookkeeping), failures are counted and shown, and the local copy stays.
 
 ## Still local-only (labelled)
-Legacy `/admin/cms/*` (hidden from the menu in Supabase mode), `/admin/updates` snapshots, price-change history, local demo accounts (only when Supabase is not configured).
-## Not implemented
-Payment gateway, settlement/finance, logistics (`/admin/finance`, `/admin/logistics` say so), order status mutation from admin, refunds.
+Legacy `/admin/cms/*`, `/admin/updates`, price-change history (browser only, hidden from the admin menu in Supabase mode, banner on the pages), recently-viewed list, demo accounts (only when Supabase is not configured).
 
-## Manual steps (staging first, backup first)
-1. Apply `20261229`, `20261230`, `20261231` in order (down scripts in `supabase/migrations_down`).
-2. Run the smoke checks: admin login, dashboard numbers vs SQL counts, approve a test seller, add/delete an outfit, post/delete a comment, visit counter increments, anon cannot select `site_visits`.
-3. Only after that treat the integration as production-verified.
+## Not implemented
+Live payment provider, refund payout, settlement creation/payout, external courier integration, non-cancel admin order status changes. See `REMAINING_ISSUES.md`.
+
+## Manual verification (staging, after backup)
+1. Apply `20261229` → `20261233` in order. 2. Run `supabase/reconcile/PRODUCTION_DRIFT_AUDIT.sql`. 3. Smoke test with two customers, two sellers, admin, super admin: wardrobe photo is unreadable by the other customer (signed URL for another user's path must fail); address and cart isolation; admin cancel of a pending order releases stock; seller A cannot read seller B orders; refund request → admin decision; delivery confirmation moves the order. 4. Deploy Edge Functions only after an adapter exists. 5. Record results; only then mark level 2/3.

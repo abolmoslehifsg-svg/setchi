@@ -1,3 +1,5 @@
+> Historical (v7.3). The delivered archive is a complete project, not a patch; do not merge this list by hand.
+
 # CHANGED_FILES_MANIFEST — SETCHI v7.3 patch
 
 Baseline: GitHub main 60c2071dec6f3cb8be7a081a1133cbab7f6e37db. Extract over the repository root (paths preserved). Deleted files: **none**.

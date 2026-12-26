@@ -1,8 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import type { OrderSource } from "@/lib/order";
-import { readList, writeJson } from "@/lib/storage";
+import { readList, removeKey, writeJson } from "@/lib/storage";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { useCustomerSession } from "@/lib/customer-auth";
+import { pullCart, pushCart } from "@/lib/cart-sync";
 import { maxQuantityFor, sanitizeQuantity } from "@/lib/cart-rules";
 import { MAX_PRICE_TOMAN } from "@/lib/money";
 
@@ -42,6 +45,8 @@ interface CartContextType {
   ) => void;
   clearCart: () => void;
   totalItems: number;
+  /** Supabase mode: why the signed-in cart could not be saved to / loaded from the account (null = in sync or guest). */
+  syncError?: string | null;
 }
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -94,9 +99,56 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, []);
 
+  // Supabase mode: a signed-in customer's cart is stored in the account (carts / cart_items); the browser keeps only a
+  // non-authoritative guest draft while nobody is signed in. Nothing here is ever reported as saved without the database's answer.
+  const remote = isSupabaseConfigured();
+  const { user, ready: sessionReady } = useCustomerSession();
+  const userId = remote && user?.source === "supabase" ? user.id ?? null : null;
+  const [syncedFor, setSyncedFor] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const hadUser = useRef(false);
+
   useEffect(() => {
-    if (hydrated) writeJson(STORAGE_KEY, items);
-  }, [items, hydrated]);
+    if (!remote || !hydrated || !sessionReady) return;
+    if (!userId) {
+      if (hadUser.current) { setItems([]); removeKey(STORAGE_KEY); hadUser.current = false; } // signed out: the account cart must not leak to the next user
+      setSyncedFor(null);
+      return;
+    }
+    hadUser.current = true;
+    let alive = true;
+    void pullCart().then((r) => {
+      if (!alive) return;
+      if (!r.ok) { setSyncError(r.error); return; } // keep the draft; do not overwrite the account cart with an unread state
+      // account lines + current lines, merged per database variant; lines without a database variant stay visible
+      // (the cart page explains they cannot be ordered online) but are never stored in the account
+      setItems((prev) => {
+        const merged = new Map<string, CartItem>();
+        const extra: CartItem[] = [];
+        for (const i of [...r.value, ...prev]) {
+          if (!i.variantId) { extra.push(i); continue; }
+          const k = i.variantId, ex = merged.get(k);
+          merged.set(k, ex ? { ...ex, quantity: clampQty(Math.max(ex.quantity, i.quantity), ex.stock) || ex.quantity } : i);
+        }
+        return [...merged.values(), ...extra];
+      });
+      setSyncError(null);
+      setSyncedFor(userId);
+    });
+    return () => { alive = false; };
+  }, [remote, hydrated, sessionReady, userId]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    // the browser copy is only a non-authoritative cache/draft (cleared on sign-out); the account copy below is the stored cart
+    writeJson(STORAGE_KEY, items);
+    if (!remote || !userId) return;
+    if (syncedFor !== userId) return; // never push before the account cart has been read
+    const t = setTimeout(() => {
+      void pushCart(items).then((r) => setSyncError(r.ok ? null : r.error));
+    }, 600);
+    return () => clearTimeout(t);
+  }, [items, hydrated, remote, userId, syncedFor, sessionReady]);
 
   const addItem = (raw: CartItem) => {
     if (!isValidCartItem(raw)) return; // NaN / negative / fractional-only / unsafe values never enter the cart
@@ -169,7 +221,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const clearCart = () => setItems([]);
+  const clearCart = () => {
+    setItems([]);
+    // emptied after an order: persist at once (the debounced push could be cancelled by a quick navigation)
+    if (remote && userId && syncedFor === userId) void pushCart([]).then((r) => setSyncError(r.ok ? null : r.error));
+  };
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
@@ -183,6 +239,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         updateVariant,
         clearCart,
         totalItems,
+        syncError,
       }}
     >
       {children}

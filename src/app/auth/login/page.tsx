@@ -91,6 +91,7 @@ export default function LoginPage() {
         </button>
       </form>
 
+      {real && <p className="mt-6 text-center text-sm"><Link href="/auth/forgot/" className="underline">رمزت را فراموش کرده‌ای؟</Link></p>}
       <p className="mt-8 text-center text-sm text-[var(--secondary)]">
         حساب نداری؟{" "}
         <Link href="/auth/register/" className="text-link font-medium">

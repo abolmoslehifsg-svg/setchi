@@ -6,6 +6,10 @@ import Link from "next/link";
 import {
   loadSavedLooks,
   removeSavedLook,
+  removeSavedLookRemote,
+  refreshSavedLooks,
+  isLooksRemote,
+  getLooksStatus,
   COLLECTIONS_EVENT,
   type SavedLook,
 } from "@/lib/collections";
@@ -14,10 +18,13 @@ import { outfitHref } from "@/lib/outfits-storage";
 
 export default function CollectionsPage() {
   const [looks, setLooks] = useState<SavedLook[]>([]);
+  const [status, setStatus] = useState(getLooksStatus());
+  const [err, setErr] = useState("");
 
   useEffect(() => {
-    const sync = () => setLooks(loadSavedLooks());
+    const sync = () => { setLooks(loadSavedLooks()); setStatus(getLooksStatus()); };
     sync();
+    if (isLooksRemote()) void refreshSavedLooks();
     window.addEventListener(COLLECTIONS_EVENT, sync);
     return () => window.removeEventListener(COLLECTIONS_EVENT, sync);
   }, []);
@@ -31,6 +38,9 @@ export default function CollectionsPage() {
         </p>
       </div>
 
+      {err && <p role="alert" className="mb-4 text-sm text-red-600">{err}</p>}
+      {isLooksRemote() && status === "error" && <p role="alert" className="mb-4 text-sm text-red-600">بارگذاری کالکشن از حساب انجام نشد؛ دوباره تلاش کن.</p>}
+      {isLooksRemote() && (status === "loading" || status === "idle") && <p role="status" className="mb-4 text-sm text-[var(--secondary)]">در حال بارگذاری…</p>}
       {looks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border)] p-14 text-center max-w-lg mx-auto">
           <p className="font-medium mb-2">هنوز چیزی ذخیره نکردی</p>
@@ -64,7 +74,11 @@ export default function CollectionsPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() => setLooks(removeSavedLook(look.id))}
+                    onClick={async () => {
+                      if (!isLooksRemote()) return setLooks(removeSavedLook(look.id));
+                      const r = await removeSavedLookRemote(look.id);
+                      if (r.ok) { setLooks(r.list); setErr(""); } else setErr(r.error);
+                    }}
                     className="text-sm text-red-600"
                   >
                     حذف

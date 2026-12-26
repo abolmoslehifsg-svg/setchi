@@ -25,6 +25,7 @@ const PRIMARY = [
 const MORE = [
   { href: "/collections/", label: "کالکشن من" },
   { href: "/favorites/", label: "علاقه‌مندی‌ها" },
+  { href: "/account/orders/", label: "سفارش‌های من" },
   { href: "/try-on/", label: "پرو مجازی" },
   { href: "/style-advisor/", label: "مشاور استایل" },
 ] as const;

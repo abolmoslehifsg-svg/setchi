@@ -12,7 +12,7 @@ export type Live<T> = { ok: true; data: T } | AdminFailure;
 
 const NOT_CONFIGURED = adminFail("unconfigured", "اتصال به Supabase پیکربندی نشده است؛ این بخش بدون دیتابیس کار نمی‌کند.");
 
-async function call<T>(c: LiveClient | null, fn: string, args: Record<string, unknown> = {}): Promise<Live<T>> {
+export async function call<T>(c: LiveClient | null, fn: string, args: Record<string, unknown> = {}): Promise<Live<T>> {
   if (!c) return NOT_CONFIGURED;
   try {
     const { data, error } = await c.rpc(fn, args);

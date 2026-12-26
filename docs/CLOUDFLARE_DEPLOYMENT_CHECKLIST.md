@@ -19,3 +19,7 @@ Notes: variables are inlined at build time — changing them requires a new depl
 
 Before the first deploy: (1) apply migrations in `PRODUCTION_SYNC.md` order incl. `20261230` (after a backup, ideally on staging); (2) set the two Supabase variables for **Production** (and Preview, if previews should work); (3) deploy.
 After deploy (manual smoke tests): open `/`, `/products/`, `/contact/`, `/admin/` login; confirm the footer/contact show the published values; sign in as admin → `/admin/content/` shows "نسخهٔ منتشرشده N" after the first publish and the change appears in a private window (different browser) — this is the CMS persistence proof; open DevTools → Network: requests go to your Supabase host; no `/setchi/` in any URL; view-source contains no `service_role`.
+
+## Supabase Auth settings required by v7.5 (not verifiable from the repository)
+- Auth → URL Configuration: add `https://<domain>/auth/reset/` and `https://<domain>/account/settings/` (and the `/setchi/...` equivalents for GitHub Pages) to the Redirect URLs allow-list; otherwise password-reset and e-mail-change links will not work.
+- Auth → SMTP: configure a real sender; the default Supabase mailer is rate-limited and not for production.

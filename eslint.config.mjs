@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta.url)) });
 
 const config = [
-  { ignores: [".next/**", "out/**", "build/**", "next-env.d.ts"] },
+  { ignores: [".next/**", "out/**", "build/**", "next-env.d.ts", "supabase/functions/payment-initiate/**", "supabase/functions/payment-callback/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
 
